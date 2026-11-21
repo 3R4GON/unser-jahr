@@ -8,7 +8,7 @@
 		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
 		"db:generate": "drizzle-kit generate",
 		"start": "node build",
-		"test": "npm run build && node tests/e2e.mjs && node tests/notify.mjs && node tests/review.mjs && node tests/manage.mjs",
+		"test": "npm run build && node tests/e2e.mjs && node tests/notify.mjs && node tests/review.mjs && node tests/manage.mjs && node tests/couples.mjs",
 		"test:ui": "npm run build && node tests/ui.mjs"
 	},
 	"license": "MIT",

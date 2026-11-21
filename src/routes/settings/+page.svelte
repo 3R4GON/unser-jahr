@@ -8,6 +8,7 @@
 	let { data, form } = $props();
 	const user = $derived(data.user!);
 	const f = $derived(form as Record<string, any> | null);
+	const fmtDate = (d: Date | string) => new Date(d).toLocaleString('de-DE', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 
 	const TYPE_LABEL: Record<string, string> = {
 		ntfy: 'ntfy',
@@ -128,10 +129,22 @@
 	</form>
 
 	<section class="card stack" aria-labelledby="reminders-h">
-		<h2 id="reminders-h">Erinnerungen</h2>
-		<p class="muted">
-			Fehlt dein Bild, erinnern wir dich {data.reminder.daysBefore} Tage vor Monatsende (ab {data.reminder.hour} Uhr) – einmal pro Gruppe und Monat, über alle aktiven Kanäle.
-		</p>
+		<h2 id="reminders-h">Benachrichtigungen</h2>
+		<form method="POST" action="?/notifyPrefs" use:enhance class="stack prefs">
+			<fieldset class="stack">
+				<legend class="sr-only">Worüber möchtest du benachrichtigt werden?</legend>
+				<label class="check"><input type="checkbox" name="reminder" checked={data.prefs.reminder} /><span><strong>Erinnerung</strong><span class="muted small">{data.reminder.daysBefore} Tage vor Monatsende ab {data.reminder.hour} Uhr, wenn dein Bild fehlt</span></span></label>
+				<label class="check"><input type="checkbox" name="uploads" checked={data.prefs.uploads} /><span><strong>Andere haben hochgeladen</strong><span class="muted small">z. B. „Sam hat das Bild für November hochgeladen“ – ohne Inhalt</span></span></label>
+				<label class="check"><input type="checkbox" name="yearAgo" checked={data.prefs.yearAgo} /><span><strong>Vor einem Jahr</strong><span class="muted small">Anfang des Monats ein Blick auf denselben Monat im Vorjahr</span></span></label>
+				<label class="check"><input type="checkbox" name="review" checked={data.prefs.review} /><span><strong>Jahresrückblick fertig</strong><span class="muted small">im Januar, sobald alle ihr Dezember-Bild haben (spätestens am 15.)</span></span></label>
+			</fieldset>
+			<div class="row">
+				<button class="btn" type="submit">Speichern</button>
+				{#if f?.prefsSaved}<span class="ok small" role="status">Gespeichert.</span>{/if}
+			</div>
+		</form>
+		<h3>Kanäle</h3>
+		<p class="muted small">Alle Nachrichten gehen an jeden aktiven Kanal.</p>
 		{#if f?.channelError}<p class="error" role="alert">{f.channelError}</p>{/if}
 
 		{#if data.channels.length}
@@ -163,7 +176,7 @@
 				{/each}
 			</ul>
 		{:else}
-			<p class="muted">Noch kein Kanal eingerichtet – ohne Kanal bekommst du keine Erinnerungen.</p>
+			<p class="muted">Noch kein Kanal eingerichtet – ohne Kanal bekommst du keine Nachrichten.</p>
 		{/if}
 
 		<div class="push">
@@ -208,6 +221,45 @@
 			{/if}
 			<button class="btn primary" type="submit">Hinzufügen</button>
 		</form>
+	</section>
+
+	<section class="card stack" aria-labelledby="ha-h">
+		<h2 id="ha-h">Home Assistant</h2>
+		<p class="muted">
+			Mit einem Token liest Home Assistant deinen Monatsstatus: ob dein Bild fehlt, ob die anderen schon hochgeladen haben, wie viele Tage übrig sind.
+			Bilder, Titel und Notizen sind darüber nicht abrufbar. Beispiel-Konfiguration in der README.
+		</p>
+		<p class="small endpoint">Adresse: <code>{data.origin}/api/ha/status</code></p>
+		{#if f?.tokenError}<p class="error" role="alert">{f.tokenError}</p>{/if}
+		{#if f?.newToken}
+			<div class="new-token" role="status">
+				<p><strong>Token „{f.newToken.name}“ erstellt.</strong> Kopiere es jetzt – es wird nicht noch einmal angezeigt.</p>
+				<code>{f.newToken.token}</code>
+				<button class="btn" type="button" onclick={() => navigator.clipboard?.writeText(f!.newToken.token)}>Kopieren</button>
+			</div>
+		{/if}
+		{#if data.tokens.length}
+			<ul class="channels">
+				{#each data.tokens as t (t.id)}
+					<li>
+						<div class="ch-info">
+							<strong>{t.name}</strong>
+							<span class="muted small">erstellt {fmtDate(t.createdAt)} · {t.lastUsedAt ? `zuletzt benutzt ${fmtDate(t.lastUsedAt)}` : 'noch nie benutzt'}</span>
+						</div>
+						<form method="POST" action="?/deleteToken" use:enhance>
+							<input type="hidden" name="id" value={t.id} />
+							<button class="btn danger" type="submit" aria-label={`Token ${t.name} widerrufen`}>Widerrufen</button>
+						</form>
+					</li>
+				{/each}
+			</ul>
+		{/if}
+		{#if data.tokens.length < data.maxTokens}
+			<form method="POST" action="?/createToken" use:enhance class="row">
+				<label class="field grow">Name<input name="name" maxlength="40" placeholder="Home Assistant" /></label>
+				<button class="btn primary" type="submit">Token erstellen</button>
+			</form>
+		{/if}
 	</section>
 
 	<section class="card stack" aria-labelledby="app-h">
@@ -272,6 +324,59 @@
 		margin: 0;
 	}
 	.small {
+		font-size: 13px;
+	}
+	.row {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: flex-end;
+		gap: 10px 12px;
+	}
+	.grow {
+		flex: 1 1 220px;
+	}
+	.prefs fieldset {
+		border: 0;
+		margin: 0;
+		padding: 0;
+	}
+	.check {
+		display: flex;
+		align-items: flex-start;
+		gap: 12px;
+		min-height: 44px;
+		padding: 4px 0;
+		cursor: pointer;
+	}
+	.check input {
+		flex: none;
+		width: 24px;
+		height: 24px;
+		margin: 2px 0 0;
+		accent-color: var(--accent);
+	}
+	.check > span {
+		display: flex;
+		flex-direction: column;
+	}
+	.endpoint {
+		margin: 0;
+		overflow-wrap: anywhere;
+	}
+	.new-token {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: 8px;
+		padding: 12px;
+		border-radius: 10px;
+		background: var(--bg);
+	}
+	.new-token p {
+		margin: 0;
+	}
+	.new-token code {
+		overflow-wrap: anywhere;
 		font-size: 13px;
 	}
 	.channels {

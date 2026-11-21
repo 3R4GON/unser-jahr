@@ -144,6 +144,7 @@
 				{:else if slide.kind === 'month'}
 					{@const m = r.months[slide.index]}
 					<h2 class="hand month">{monthName(m.month)}</h2>
+					{#if m.prompt}<p class="prompt">{m.prompt}</p>{/if}
 					<div class="photos n{Math.min(m.people.length, 4)}">
 						{#each m.people as p, i (p.entryId)}
 							<figure class="polaroid" style:--tilt={`${tilt(i)}deg`}>
@@ -331,6 +332,13 @@
 		font-size: clamp(48px, 12vw, 80px);
 		font-weight: 700;
 		line-height: 1;
+	}
+	.prompt {
+		margin: 4px 0 0;
+		font-size: 15px;
+		opacity: 0.8;
+		text-align: center;
+		max-width: 36ch;
 	}
 	.photos {
 		display: flex;

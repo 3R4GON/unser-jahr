@@ -3,6 +3,8 @@ import { db, schema } from './db';
 import { config } from './config';
 import { sendToUser } from './notify';
 import { monthName } from '#lib/months.ts';
+import { promptFor } from './prompts';
+import { runYearAgo, runYearReview } from './couple-notify';
 
 const now = () => (config.reminders.testNow ? new Date(config.reminders.testNow) : new Date());
 
@@ -18,11 +20,13 @@ export async function runReminders(at = now()) {
 	if (at.getDate() < startDay || (at.getDate() === startDay && at.getHours() < config.reminders.hour)) return { sent: 0, due: 0 };
 
 	const due = db
-		.select({ userId: schema.memberships.userId, groupId: schema.memberships.groupId, groupName: schema.groups.name })
+		.select({ userId: schema.memberships.userId, groupId: schema.memberships.groupId, groupName: schema.groups.name, prompts: schema.groups.prompts })
 		.from(schema.memberships)
 		.innerJoin(schema.groups, eq(schema.groups.id, schema.memberships.groupId))
+		.innerJoin(schema.users, eq(schema.users.id, schema.memberships.userId))
 		.where(
 			and(
+				eq(schema.users.notifyReminder, true),
 				sql`not exists (select 1 from ${schema.entries} e where e.group_id = ${schema.memberships.groupId} and e.user_id = ${schema.memberships.userId} and e.year = ${year} and e.month = ${month})`,
 				sql`not exists (select 1 from ${schema.reminderLog} r where r.group_id = ${schema.memberships.groupId} and r.user_id = ${schema.memberships.userId} and r.year = ${year} and r.month = ${month})`
 			)
@@ -35,7 +39,7 @@ export async function runReminders(at = now()) {
 		const left = daysLeft === 0 ? 'Heute ist der letzte Tag.' : daysLeft === 1 ? 'Noch 1 Tag.' : `Noch ${daysLeft} Tage.`;
 		const { total, ok } = await sendToUser(d.userId, {
 			title: `Dein Bild für ${monthName(month)} fehlt noch`,
-			body: `In „${d.groupName}“ fehlt noch dein Monatsbild. ${left}`,
+			body: `In „${d.groupName}“ fehlt noch dein Monatsbild. ${left}${d.prompts ? `\nFrage des Monats: ${promptFor(d.groupId, year, month)}` : ''}`,
 			url: config.publicOrigin ? `${config.publicOrigin}/g/${d.groupId}/${year}/${month}` : undefined,
 			tag: 'reminder'
 		});
@@ -52,13 +56,19 @@ let started = false;
 export function startReminderScheduler() {
 	if (started) return;
 	started = true;
+	if (process.env.UJ_DISABLE_SCHEDULER === '1') return; // nur für Tests
 	let running = false;
 	const tick = async () => {
 		if (running) return;
 		running = true;
 		try {
-			const r = await runReminders();
+			const at = now();
+			const r = await runReminders(at);
 			if (r.sent) console.log(`Erinnerungen verschickt: ${r.sent}`);
+			const ago = await runYearAgo(at);
+			if (ago) console.log(`„Vor einem Jahr“ verschickt: ${ago}`);
+			const review = await runYearReview(at);
+			if (review) console.log(`Jahresrückblick-Nachrichten verschickt: ${review}`);
 		} catch (e) {
 			console.error('Erinnerungslauf fehlgeschlagen', e);
 		} finally {

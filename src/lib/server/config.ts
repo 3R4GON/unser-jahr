@@ -51,6 +51,10 @@ export const config = {
 		/** nur für Tests: feste „jetzt“-Zeit für den Erinnerungslauf */
 		testNow: env.UJ_TEST_NOW ?? ''
 	},
+	couples: {
+		/** Wartezeit, bevor „… hat hochgeladen“ verschickt wird (bündelt nachgetragene Monate) */
+		uploadDelaySeconds: Number(env.UPLOAD_NOTIFY_DELAY_SECONDS ?? 120)
+	},
 	publicOrigin: env.ORIGIN ?? '',
 	get oidcEnabled() {
 		return Boolean(this.oidc.issuer && this.oidc.clientId);

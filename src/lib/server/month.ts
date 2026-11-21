@@ -2,12 +2,13 @@ import { and, asc, eq, inArray } from 'drizzle-orm';
 import { db, schema } from './db';
 import { displayNames, groupMembers } from './access';
 import { isFuture } from './time';
+import { promptFor } from './prompts';
 import { shiftMonth } from '#lib/months.ts';
 import type { SessionUser } from './auth';
 
 /** Alles, was die Monatsansicht (Seite und Overlay) braucht – Sichtbarkeitsregel inklusive. */
 export function loadMonth(
-	group: { id: string; name: string },
+	group: { id: string; name: string; prompts?: boolean },
 	year: number,
 	month: number,
 	me: SessionUser,
@@ -85,6 +86,10 @@ export function loadMonth(
 	});
 	people.sort((a, b) => Number(b.isMe) - Number(a.isMe));
 
+	// Monatsfrage: beim eigenen Eintrag die damals gezeigte, sonst die aktuelle (falls in der Gruppe aktiv)
+	const mine = entries.find((e) => e.userId === me.id);
+	const prompt = mine ? mine.prompt || null : group.prompts ? promptFor(group.id, year, month) : null;
+
 	const prev = shiftMonth(year, month, -1);
 	const next = shiftMonth(year, month, 1);
 	return {
@@ -93,6 +98,7 @@ export function loadMonth(
 		month,
 		people,
 		hasMine: unlocked,
+		prompt,
 		canModerate,
 		yearAgo: yearAgo(group.id, year, month, me.id),
 		prev,

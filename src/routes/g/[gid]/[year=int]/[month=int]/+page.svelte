@@ -105,6 +105,7 @@
 			}}
 		>
 			<h2>Dein Bild für {monthName(data.month)}</h2>
+			{#if data.prompt}<p class="prompt"><span class="prompt-label">Frage des Monats</span>{data.prompt}</p>{/if}
 			{#if form?.error}<p class="error" role="alert">{form.error}</p>{/if}
 			<div class="upload-grid">
 				<label class="picker polaroid">
@@ -122,7 +123,7 @@
 				</label>
 				<div class="stack fields">
 					<label class="field">Titel<input name="title" maxlength="80" placeholder="Was war das Highlight?" value={(form as any)?.title ?? ''} /></label>
-					<label class="field">Notiz<textarea name="note" rows="3" maxlength="500" placeholder="Ein, zwei Sätze für später">{(form as any)?.note ?? ''}</textarea></label>
+					<label class="field">Notiz<textarea name="note" rows="3" maxlength="500" placeholder={data.prompt ? 'Deine Antwort auf die Frage – oder ein, zwei Sätze für später' : 'Ein, zwei Sätze für später'}>{(form as any)?.note ?? ''}</textarea></label>
 					<label class="field">Extras (optional, max. 3)
 						<input type="file" name="extras" multiple accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif" onchange={onExtras} />
 					</label>
@@ -137,6 +138,10 @@
 		</form>
 	{/if}
 
+	{#if data.hasMine && data.prompt}
+		<p class="prompt"><span class="prompt-label">Frage des Monats</span>{data.prompt}</p>
+	{/if}
+
 	<MonthEntries people={data.people} showAdmin={data.canModerate} hideOwnMissing={!data.hasMine} onopen={openImage} />
 	{#if data.yearAgo}
 		<YearAgo groupId={data.group.id} ago={data.yearAgo} />
@@ -146,6 +151,23 @@
 <Lightbox {images} bind:index={lbIndex} bind:open={lbOpen} />
 
 <style>
+	.prompt {
+		margin: 0;
+		font-family: var(--hand);
+		font-size: 24px;
+		line-height: 1.25;
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+	}
+	.prompt-label {
+		font-family: var(--sans, inherit);
+		font-size: 12px;
+		font-weight: 700;
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		color: var(--accent-text);
+	}
 	.page {
 		max-width: 1080px;
 		margin: 0 auto;

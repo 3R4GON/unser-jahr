@@ -1,0 +1,99 @@
+# Unser Jahr – Paket für Home Assistant
+#
+# 1. In Unser Jahr unter Konto → Home Assistant ein Token erstellen.
+# 2. In secrets.yaml eintragen (mit "Bearer " davor):
+#      unser_jahr_token: "Bearer uj_…"
+# 3. Pakete aktivieren, falls noch nicht geschehen (configuration.yaml):
+#      homeassistant:
+#        packages: !include_dir_named packages
+# 4. Diese Datei als config/packages/unser_jahr.yaml ablegen, Adresse unten anpassen, HA neu starten.
+#
+# Mehrere Gruppen? `?group=Wir%20zwei` an die Adresse hängen (Name oder ID). Ohne Angabe gilt die älteste Gruppe.
+# Selbstsigniertes Zertifikat? `verify_ssl: false` unter `resource` ergänzen.
+
+rest:
+  - resource: https://jahr.home.lan/api/ha/status
+    scan_interval: 600
+    headers:
+      Authorization: !secret unser_jahr_token
+    sensor:
+      - name: Unser Jahr Tage offen
+        unique_id: unser_jahr_tage_offen
+        icon: mdi:calendar-clock
+        unit_of_measurement: d
+        value_template: "{{ value_json.days_left }}"
+        json_attributes:
+          - month_name
+          - group
+          - prompt
+          - url
+          - missing_groups
+          - year_count
+      - name: Unser Jahr Monate im Jahr
+        unique_id: unser_jahr_monate
+        icon: mdi:image-multiple
+        value_template: "{{ value_json.year_count }}"
+    binary_sensor:
+      - name: Unser Jahr Bild fehlt
+        unique_id: unser_jahr_bild_fehlt
+        icon: mdi:camera-plus
+        value_template: "{{ value_json.missing }}"
+      - name: Unser Jahr Partner hochgeladen
+        unique_id: unser_jahr_partner_hochgeladen
+        icon: mdi:heart
+        value_template: "{{ value_json.others_uploaded }}"
+      - name: Unser Jahr Monat komplett
+        unique_id: unser_jahr_monat_komplett
+        icon: mdi:check-all
+        value_template: "{{ value_json.complete }}"
+
+automation:
+  # Abends erinnern, wenn das Bild fehlt und nur noch wenige Tage übrig sind.
+  # notify.notify durch dein Gerät ersetzen, z. B. notify.mobile_app_pixel
+  - id: unser_jahr_erinnerung_abends
+    alias: "Unser Jahr: Erinnerung am Abend"
+    triggers:
+      - trigger: time
+        at: "20:00:00"
+    conditions:
+      - condition: state
+        entity_id: binary_sensor.unser_jahr_bild_fehlt
+        state: "on"
+      - condition: numeric_state
+        entity_id: sensor.unser_jahr_tage_offen
+        below: 4
+    actions:
+      - action: notify.notify
+        data:
+          title: Unser Jahr
+          message: >-
+            Dein Bild für {{ state_attr('sensor.unser_jahr_tage_offen', 'month_name') }} fehlt noch –
+            {{ states('sensor.unser_jahr_tage_offen') }} Tage übrig.
+          data:
+            clickAction: "{{ state_attr('sensor.unser_jahr_tage_offen', 'url') }}"
+            url: "{{ state_attr('sensor.unser_jahr_tage_offen', 'url') }}"
+
+  # Kleines Signal, wenn der oder die andere hochgeladen hat und dein Bild noch fehlt –
+  # z. B. eine Lampe kurz in der Akzentfarbe aufleuchten lassen. light.wohnzimmer anpassen.
+  - id: unser_jahr_partner_hat_hochgeladen
+    alias: "Unser Jahr: Partner hat hochgeladen"
+    mode: single
+    triggers:
+      - trigger: state
+        entity_id: binary_sensor.unser_jahr_partner_hochgeladen
+        from: "off"
+        to: "on"
+    conditions:
+      - condition: state
+        entity_id: binary_sensor.unser_jahr_bild_fehlt
+        state: "on"
+      - condition: time
+        after: "08:00:00"
+        before: "22:00:00"
+    actions:
+      - action: light.turn_on
+        target:
+          entity_id: light.wohnzimmer
+        data:
+          flash: short
+          rgb_color: [176, 74, 110]

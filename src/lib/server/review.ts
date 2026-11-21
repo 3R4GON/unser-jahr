@@ -87,7 +87,7 @@ export function loadYearReview(group: { id: string; name: string }, year: number
 					comments: comments.filter((c) => c.entryId === e.id).map((c) => ({ name: who(c.userId), text: c.text }))
 				};
 			});
-		months.push({ month, people, missing: members.filter((m) => !inMonth.some((e) => e.userId === m.id)).map((m) => who(m.id)) });
+		months.push({ month, prompt: inMonth.find((e) => e.prompt)?.prompt ?? '', people, missing: members.filter((m) => !inMonth.some((e) => e.userId === m.id)).map((m) => who(m.id)) });
 	}
 
 	return {

@@ -15,6 +15,13 @@
       "when": 1795302553347,
       "tag": "0001_trash_and_resets",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1795304442423,
+      "tag": "0002_couples_and_api",
+      "breakpoints": true
     }
   ]
 }

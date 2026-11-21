@@ -16,9 +16,10 @@ import {
 import { str } from '#lib/server/forms.ts';
 import { ACCENTS } from '#lib/months.ts';
 import { recordAttempt, tooManyAttempts } from '#lib/server/ratelimit.ts';
+import { MAX_TOKENS, createToken, deleteToken, listTokens } from '#lib/server/api-tokens.ts';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = ({ locals }) => {
+export const load: PageServerLoad = ({ locals, url }) => {
 	const channels = db
 		.select()
 		.from(schema.notificationChannels)
@@ -33,8 +34,22 @@ export const load: PageServerLoad = ({ locals }) => {
 			// nur zum Wiedererkennen des eigenen Geräts – das Push-Endpoint ist kein Geheimnis gegenüber dem eigenen Account
 			endpoint: c.type === 'webpush' ? (c.config as { endpoint: string }).endpoint : null
 		}));
+	const prefs = db
+		.select({
+			reminder: schema.users.notifyReminder,
+			uploads: schema.users.notifyUploads,
+			yearAgo: schema.users.notifyYearAgo,
+			review: schema.users.notifyReview
+		})
+		.from(schema.users)
+		.where(eq(schema.users.id, locals.user!.id))
+		.get()!;
 	return {
 		channels,
+		prefs,
+		tokens: listTokens(locals.user!.id),
+		maxTokens: MAX_TOKENS,
+		origin: url.origin,
 		smtpEnabled: Boolean(config.smtp.host),
 		vapidPublicKey: vapidKeys().publicKey,
 		reminder: { daysBefore: config.reminders.daysBefore, hour: config.reminders.hour }
@@ -50,6 +65,25 @@ function ownChannel(id: string, userId: string) {
 }
 
 export const actions: Actions = {
+	notifyPrefs: async ({ request, locals }) => {
+		const fd = await request.formData();
+		const on = (k: string) => fd.get(k) === 'on';
+		db.update(schema.users)
+			.set({ notifyReminder: on('reminder'), notifyUploads: on('uploads'), notifyYearAgo: on('yearAgo'), notifyReview: on('review') })
+			.where(eq(schema.users.id, locals.user!.id))
+			.run();
+		return { prefsSaved: true };
+	},
+	createToken: async ({ request, locals }) => {
+		const me = locals.user!;
+		const name = str(await request.formData(), 'name', 40) || 'Home Assistant';
+		if (listTokens(me.id).length >= MAX_TOKENS) return fail(400, { tokenError: `Höchstens ${MAX_TOKENS} Tokens.` });
+		return { newToken: { name, token: createToken(me.id, name) } };
+	},
+	deleteToken: async ({ request, locals }) => {
+		if (!deleteToken(locals.user!.id, str(await request.formData(), 'id', 20))) return fail(404, { tokenError: 'Token nicht gefunden.' });
+		return { tokenDeleted: true };
+	},
 	deleteAccount: async ({ request, locals, cookies }) => {
 		const me = locals.user!;
 		const fd = await request.formData();

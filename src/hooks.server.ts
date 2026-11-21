@@ -6,7 +6,8 @@ import { purgeExpiredResets } from '#lib/server/password-reset.ts';
 import { purgeExpiredTrash } from '#lib/server/entries.ts';
 import { startReminderScheduler } from '#lib/server/reminders.ts';
 
-const PUBLIC = ['/login', '/setup', '/invite/', '/auth/', '/api/health', '/passwort/'];
+// /api/ha/ prüft selbst per Bearer-Token
+const PUBLIC = ['/login', '/setup', '/invite/', '/auth/', '/api/health', '/api/ha/', '/passwort/'];
 
 if (!building) {
 	const housekeeping = () => {

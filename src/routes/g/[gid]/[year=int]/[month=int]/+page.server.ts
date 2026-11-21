@@ -10,6 +10,8 @@ import { PhotoError, removeFiles, storePhoto, type ProcessedPhoto } from '#lib/s
 import { trashEntry } from '#lib/server/entries.ts';
 import { str } from '#lib/server/forms.ts';
 import { config } from '#lib/server/config.ts';
+import { promptFor } from '#lib/server/prompts.ts';
+import { queueUploadNotice } from '#lib/server/couple-notify.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 const MAX_EXTRAS = 3;
@@ -73,9 +75,10 @@ export const actions: Actions = {
 
 		const entryId = newId();
 		const now = new Date();
+		const prompt = group.prompts ? promptFor(group.id, year, month) : '';
 		try {
 			db.transaction((tx) => {
-				tx.insert(schema.entries).values({ id: entryId, groupId: group.id, userId: me.id, year, month, title, note, createdAt: now }).run();
+				tx.insert(schema.entries).values({ id: entryId, groupId: group.id, userId: me.id, year, month, title, note, prompt, createdAt: now }).run();
 				stored.forEach((p, i) =>
 					tx
 						.insert(schema.photos)
@@ -101,6 +104,7 @@ export const actions: Actions = {
 			if (String(e).includes('UNIQUE')) return fail(409, { error: 'Für diesen Monat hast du bereits hochgeladen.' });
 			throw e;
 		}
+		queueUploadNotice(group.id, me.id, year, month);
 		return { uploaded: true };
 	},
 

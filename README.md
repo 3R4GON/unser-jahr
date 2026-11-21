@@ -39,6 +39,7 @@ Neue SSO-User brauchen einen Einladungslink, außer `OIDC_AUTO_REGISTER=true`. B
 | `BODY_SIZE_LIMIT` | `250M` | Max. Größe eines Upload-Requests (alle Bilder zusammen) |
 | `MAX_UPLOAD_MB` | `60` | Max. Größe pro Bild |
 | `INVITE_VALID_DAYS` | `7` | Gültigkeit von Einladungslinks |
+| `UPLOAD_NOTIFY_DELAY_SECONDS` | `120` | Wartezeit vor „… hat hochgeladen“ (bündelt nachgetragene Monate) |
 | `TRASH_RETENTION_DAYS` | `30` | Wie lange von Admins entfernte Einträge im Papierkorb bleiben (wiederherstellbar) |
 | `ALLOW_LOCAL_LOGIN` | `true` | `false` = nur SSO |
 | `OIDC_ISSUER` / `OIDC_CLIENT_ID` / `OIDC_CLIENT_SECRET` | – | OIDC aktivieren |
@@ -124,6 +125,33 @@ Ohne Verbindung (z. B. unterwegs ohne VPN) zeigt die App eine Offline-Seite stat
 
 Unter jedem aufgedeckten Bild der anderen gibt es fünf Reaktionen (❤️ 🥹 😂 😮 👍, eine pro Person) und ein Feld für einen kurzen Kommentar (max. 280 Zeichen, einer pro Person und Bild, änderbar). Auf das eigene Bild kann man antworten, aber nicht reagieren. Eigene Kommentare lassen sich löschen, Admins können jeden Kommentar in ihrer Gruppe entfernen (wird protokolliert). Auch hier gilt die Aufdecken-Regel: Wer für den Monat noch nichts hochgeladen hat, sieht weder Reaktionen noch Kommentare.
 
+## Für Pärchen
+
+- **Frage des Monats:** Beim Hochladen und in der Erinnerung steht eine kleine Anregung, z. B. „Was hat euch diesen Monat zum Lachen gebracht?“. Alle in der Gruppe sehen dieselbe Frage. Sie wird mit dem Eintrag gespeichert und erscheint später auch in der Story. Abschaltbar unter **Gruppe → Einstellungen**.
+- **„Sam hat hochgeladen“:** Nachricht, sobald der oder die andere hochlädt – nur Name und Monat, kein Titel und kein Bild. Wer mehrere Monate nachträgt, löst nur eine gebündelte Nachricht aus (`UPLOAD_NOTIFY_DELAY_SECONDS`, Standard 120).
+- **Vor einem Jahr:** In den ersten Tagen eines Monats (ab `REMINDER_HOUR` am 1.) ein Blick auf denselben Monat im Vorjahr, mit dem eigenen Titel von damals. Standardmäßig aus.
+- **Euer Jahr ist fertig:** Im Januar, sobald alle ihr Dezember-Bild haben, spätestens am 15. – mit Link zur Story.
+
+Jede Person wählt unter **Konto → Benachrichtigungen**, welche Nachrichten sie bekommt.
+
+## Home Assistant
+
+Unter **Konto → Home Assistant** ein Token erstellen. Damit liefert `GET /api/ha/status` (Header `Authorization: Bearer uj_…`) den Monatsstatus:
+
+```json
+{
+  "user": "Chris", "year": 2026, "month": 11, "month_name": "November", "days_left": 8,
+  "group": "Wir zwei", "missing": true, "others_uploaded": true, "complete": false,
+  "year_count": 10, "prompt": "Was hat euch diesen Monat zum Lachen gebracht?",
+  "url": "https://jahr.home.lan/g/…/2026/11", "missing_groups": ["Wir zwei"],
+  "groups": [{ "name": "Wir zwei", "uploaded": false, "members": [{ "name": "Sam", "uploaded": true }], "year_missing_months": [11], "last_month_complete": true }]
+}
+```
+
+- Die Kurzfelder oben gelten für die älteste Gruppe oder die mit `?group=Name` gewählte.
+- Bilder, Titel und Notizen sind über die API nicht abrufbar. Tokens werden nur gehasht gespeichert, max. 5 pro Person, jederzeit widerrufbar. Ungültige Tokens sind auf 20 Versuche in 15 Minuten pro IP begrenzt.
+- **Fertiges Paket:** [`homeassistant/unser_jahr.yaml`](homeassistant/unser_jahr.yaml) mit REST-Sensoren (`binary_sensor.unser_jahr_bild_fehlt`, `binary_sensor.unser_jahr_partner_hochgeladen`, `binary_sensor.unser_jahr_monat_komplett`, `sensor.unser_jahr_tage_offen`, `sensor.unser_jahr_monate`) und zwei Beispiel-Automationen: Erinnerung um 20 Uhr in den letzten Tagen und eine Lampe, die kurz aufleuchtet, wenn der Partner hochgeladen hat.
+
 ## Erinnerungen
 
 Unter **Konto → Erinnerungen** richtet jede Person ihre Kanäle ein:
@@ -156,7 +184,7 @@ Jeder Kanal hat einen **Test**-Button. Erinnert wird `REMINDER_DAYS_BEFORE` Tage
 ## Tests
 
 ```bash
-npm test          # Build + tests/e2e.mjs (Sicherheit & Funktion) + tests/notify.mjs (Kanäle & Erinnerungen) + tests/review.mjs (Story, PDF, PWA) + tests/manage.mjs (Verwaltung)
+npm test          # Build + tests/e2e.mjs (Sicherheit & Funktion) + tests/notify.mjs (Kanäle & Erinnerungen) + tests/review.mjs (Story, PDF, PWA) + tests/manage.mjs (Verwaltung) + tests/couples.mjs (Pärchen-Funktionen, Home Assistant)
 npm run test:ui   # Build + tests/ui.mjs (Barrierefreiheit & Bedienung im Browser, braucht Chrome/Chromium; Pfad über CHROME_PATH)
 ```
 
@@ -166,6 +194,7 @@ Alle Suites starten einen eigenen Server mit temporären Daten:
 - **notify.mjs** (19 Tests): Kanal-Validierung, Versand an Mock-Server für ntfy/Gotify/Webhook (HMAC)/SMTP/Web Push (verschlüsselt, HTTPS), IDOR auf fremde Kanäle, Push-API-Absicherung, Erinnerungs-Zeitfenster, keine Doppelversände
 - **review.mjs** (16 Tests): Story und PDF zeigen nur aufgedeckte Monate (PDF-Text per `pdftotext` geprüft), Zugriffsschutz, fehlende Bildvarianten, sichere Dateinamen, Rate-Limit, volles Jahr in < 15 s, Manifest/Icons/Offline-Seite, Service Worker cacht keine Fotos
 - **manage.mjs** (26 Tests): Rollen und Letzter-Admin-Schutz, Entfernen/Verlassen inkl. sofortigem Zugriffsverlust, Papierkorb (keine Inhalte sichtbar, Wiederherstellen mit Dateien, Reaktionen und Kommentaren, Konflikte, automatisches Aufräumen), Passwort-Reset per Mail (keine Enumeration, gehashtes Token, einmalig, Ablauf, Rate-Limit, Sitzungen beendet), Admin-Link nur für Instanz-Admin, Notfall-Skript, Account löschen (Dateien weg, Admin-Übergabe), „Vor einem Jahr“ nur wenn aufgedeckt, Gruppe löschen
+- **couples.mjs** (20 Tests): Monatsfrage (gleich für alle, gespeichert, abschaltbar, in der Erinnerung), „… hat hochgeladen“ an Webhook-Senke (ohne Inhalt, gebündelt, nicht nach Entfernen, abbestellbar), „Vor einem Jahr“ und Jahresrückblick-Nachricht mit fester Testzeit (Zeitfenster, keine Doppelten, Opt-out), Home-Assistant-API (401 ohne Token, kein Cookie-Zugriff, Token nur gehasht, keine Inhalte, nur eigene Gruppen, Widerruf, Limits)
 - **ui.mjs** (62 Tests): axe-core auf allen Seiten (Desktop + Handy, Overlay, Lightbox, Story), kein horizontales Scrollen von 320 bis 1440 px, Touch-Ziele, reine Tastaturbedienung, Fokus-Rückgabe nach dem Overlay, Größenprüfung vor dem Upload, „Bewegung reduzieren“, Story-Steuerung (Tastatur, Tippen, Autoplay), Installierbarkeit laut Chrome, Offline-Seite über den Service Worker, Gruppen-Einstellungen mit Papierkorb und Gefahrenzone, Passwort-Seiten, Konsolenfehler
 
 ## Entwicklung
@@ -185,3 +214,4 @@ Stack: SvelteKit 3 (adapter-node 6, Vite 8), Svelte 5, TypeScript 6, SQLite (bet
 - **M3:** ✅ Reaktionen und Kommentare, Erinnerungen 7 Tage vor Monatsende (ntfy, Gotify, E-Mail, Webhook, Web Push)
 - **M4:** ✅ Jahresend-Story, PDF-Export, PWA
 - **M5:** ✅ Gruppen verwalten, Papierkorb, Passwort vergessen, Account löschen, „Vor einem Jahr“
+- **M6:** ✅ Pärchen-Funktionen (Frage des Monats, „… hat hochgeladen“, Vor-einem-Jahr- und Jahresrückblick-Nachricht), Home-Assistant-API

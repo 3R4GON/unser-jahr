@@ -61,6 +61,13 @@ export const actions: Actions = {
 		db.update(schema.groups).set({ name }).where(eq(schema.groups.id, params.gid)).run();
 		return { renamed: true };
 	},
+	setPrompts: async ({ params, locals, request }) => {
+		const { canModerate } = requireGroup(params.gid, locals.user!);
+		if (!canModerate) error(403, 'Nur Admins dürfen das.');
+		const on = (await request.formData()).get('prompts') === 'on';
+		db.update(schema.groups).set({ prompts: on }).where(eq(schema.groups.id, params.gid)).run();
+		return { promptsSaved: true };
+	},
 	invite: async ({ params, locals, request }) => {
 		const { canModerate } = requireGroup(params.gid, locals.user!);
 		if (!canModerate) error(403, 'Nur Admins dürfen einladen.');

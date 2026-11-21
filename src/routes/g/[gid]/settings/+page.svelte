@@ -135,6 +135,16 @@
 			</form>
 			{#if form?.error}<p class="error" role="alert">{form.error}</p>{/if}
 		</section>
+
+		<section class="card stack" aria-labelledby="prompts-h">
+			<h2 id="prompts-h">Frage des Monats</h2>
+			<p class="muted small">Beim Hochladen und in der Erinnerung erscheint jeden Monat eine kleine Anregung, z. B. „Was hat euch diesen Monat zum Lachen gebracht?“. Alle in der Gruppe sehen dieselbe Frage.</p>
+			<form method="POST" action="?/setPrompts" use:enhance class="row">
+				<label class="check grow"><input type="checkbox" name="prompts" checked={data.group.prompts} /> Frage des Monats anzeigen</label>
+				<button class="btn" type="submit">Speichern</button>
+			</form>
+			{#if f?.promptsSaved}<p class="success" role="status">Gespeichert.</p>{/if}
+		</section>
 	{/if}
 	{#if data.canModerate}
 		<section class="card stack" aria-labelledby="trash-h">

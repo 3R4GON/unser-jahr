@@ -10,6 +10,11 @@ export const users = sqliteTable('users', {
 	oidcSub: text('oidc_sub').unique(),
 	isInstanceAdmin: integer('is_instance_admin', { mode: 'boolean' }).notNull().default(false),
 	accent: text('accent').notNull().default('#B4532A'),
+	/** Benachrichtigungen: Erinnerung vor Monatsende, Upload der anderen, „Vor einem Jahr“, Jahresrückblick fertig */
+	notifyReminder: integer('notify_reminder', { mode: 'boolean' }).notNull().default(true),
+	notifyUploads: integer('notify_uploads', { mode: 'boolean' }).notNull().default(true),
+	notifyYearAgo: integer('notify_year_ago', { mode: 'boolean' }).notNull().default(false),
+	notifyReview: integer('notify_review', { mode: 'boolean' }).notNull().default(true),
 	createdAt: ts('created_at').notNull()
 });
 
@@ -24,6 +29,8 @@ export const sessions = sqliteTable('sessions', {
 export const groups = sqliteTable('groups', {
 	id: text('id').primaryKey(),
 	name: text('name').notNull(),
+	/** Monatsfrage beim Hochladen anzeigen */
+	prompts: integer('prompts', { mode: 'boolean' }).notNull().default(true),
 	createdBy: text('created_by').references(() => users.id, { onDelete: 'set null' }),
 	createdAt: ts('created_at').notNull()
 });
@@ -69,6 +76,8 @@ export const entries = sqliteTable(
 		month: integer('month').notNull(), // 1–12
 		title: text('title').notNull().default(''),
 		note: text('note').notNull().default(''),
+		/** Monatsfrage, die beim Hochladen angezeigt wurde */
+		prompt: text('prompt').notNull().default(''),
 		createdAt: ts('created_at').notNull()
 	},
 	(t) => [
@@ -199,4 +208,33 @@ export const passwordResets = sqliteTable('password_resets', {
 	createdBy: text('created_by').references(() => users.id, { onDelete: 'set null' }),
 	expiresAt: ts('expires_at').notNull(),
 	createdAt: ts('created_at').notNull()
+});
+
+/** Versandprotokoll für einmalige Nachrichten (Vor einem Jahr, Jahresrückblick). month = 0 für jahresbezogene */
+export const notificationLog = sqliteTable(
+	'notification_log',
+	{
+		kind: text('kind').notNull(),
+		userId: text('user_id')
+			.notNull()
+			.references(() => users.id, { onDelete: 'cascade' }),
+		groupId: text('group_id')
+			.notNull()
+			.references(() => groups.id, { onDelete: 'cascade' }),
+		year: integer('year').notNull(),
+		month: integer('month').notNull(),
+		sentAt: ts('sent_at').notNull()
+	},
+	(t) => [primaryKey({ columns: [t.kind, t.userId, t.groupId, t.year, t.month] })]
+);
+
+/** Lese-Tokens für Home Assistant & Co. – gespeichert nur als SHA-256 */
+export const apiTokens = sqliteTable('api_tokens', {
+	id: text('id').primaryKey(), // sha256(token)
+	userId: text('user_id')
+		.notNull()
+		.references(() => users.id, { onDelete: 'cascade' }),
+	name: text('name').notNull(),
+	createdAt: ts('created_at').notNull(),
+	lastUsedAt: ts('last_used_at')
 });
