@@ -39,7 +39,7 @@ Neue SSO-User brauchen einen Einladungslink, außer `OIDC_AUTO_REGISTER=true`. B
 | `BODY_SIZE_LIMIT` | `250M` | Max. Größe eines Upload-Requests (alle Bilder zusammen) |
 | `MAX_UPLOAD_MB` | `60` | Max. Größe pro Bild |
 | `INVITE_VALID_DAYS` | `7` | Gültigkeit von Einladungslinks |
-| `TRASH_RETENTION_DAYS` | `30` | Wie lange entfernte Originale im Papierkorb bleiben |
+| `TRASH_RETENTION_DAYS` | `30` | Wie lange von Admins entfernte Einträge im Papierkorb bleiben (wiederherstellbar) |
 | `ALLOW_LOCAL_LOGIN` | `true` | `false` = nur SSO |
 | `OIDC_ISSUER` / `OIDC_CLIENT_ID` / `OIDC_CLIENT_SECRET` | – | OIDC aktivieren |
 | `OIDC_BUTTON_LABEL` | `Mit SSO anmelden` | Text des Login-Buttons |
@@ -70,14 +70,37 @@ Für ein konsistentes DB-Backup: `sqlite3 data/db/app.sqlite ".backup app-backup
 - Pro Person, Gruppe und Monat genau ein Eintrag: Hauptbild, bis zu 3 Extras, Titel und Notiz.
 - Hochladen ist jederzeit möglich, auch nachträglich. Zukünftige Monate sind gesperrt.
 - Nach dem Hochladen kann man den Eintrag selbst nicht mehr ändern oder löschen.
-- Admins (Gruppen-Ersteller:in und Instanz-Admin) können Einträge entfernen. Danach ist der Monat für die Person wieder offen, und die Bilder der anderen sind für sie wieder verdeckt.
+- Admins (Gruppen-Ersteller:in und Instanz-Admin) können Einträge entfernen. Danach ist der Monat für die Person wieder offen, und die Bilder der anderen sind für sie wieder verdeckt. Entfernte Einträge landen im Papierkorb (siehe unten).
+- Originale bleiben unverändert, inklusive Aufnahmeort (GPS). Die Vorschaubilder enthalten keine Metadaten.
 - Formate: JPEG, PNG, WebP, HEIC/HEIF. HEIC wird per `heic-convert` (WASM) dekodiert, das Original bleibt erhalten.
+
+## Gruppen verwalten
+
+Unter **Gruppe → Einstellungen**:
+
+- **Rollen:** Admins können andere zu Admins machen oder herabstufen. Es bleibt immer mindestens ein Admin.
+- **Mitglied entfernen:** Der Zugriff endet sofort. Die Bilder bleiben standardmäßig in der Gruppe und werden als „Name (ehemalig)“ angezeigt. Optional wandern sie in den Papierkorb.
+- **Gruppe verlassen:** Die eigenen Bilder bleiben, oder werden auf Wunsch sofort endgültig gelöscht. Ein alleiniger Admin muss vorher die Rolle übergeben. Das letzte Mitglied löscht stattdessen die Gruppe.
+- **Gruppe löschen:** Nur nach Eingabe des Gruppennamens. Löscht alle Einträge und Dateien endgültig.
+- **Papierkorb (nur Admins):** Entfernte Einträge samt Reaktionen und Kommentaren bleiben `TRASH_RETENTION_DAYS` Tage wiederherstellbar. Inhalte werden dort nicht angezeigt, damit die Aufdecken-Regel auch für Admins gilt. Wiederherstellen klappt nicht, wenn die Person inzwischen neu hochgeladen hat oder nicht mehr in der Gruppe ist.
+
+## Passwort vergessen & Account löschen
+
+- **Mit `SMTP_HOST`:** „Passwort vergessen?“ auf der Login-Seite schickt einen Link, der 1 Stunde und nur einmal gilt. Die Antwort ist für bekannte und unbekannte Adressen gleich.
+- **Ohne SMTP:** Der Instanz-Admin erzeugt unter **Gruppe → Einstellungen** bei einem Mitglied einen Link (24 Stunden gültig) und gibt ihn weiter.
+- **Notfall (z. B. für den Admin selbst):**
+  ```bash
+  docker exec unser-jahr node scripts/reset-password.mjs chris@example.com
+  ```
+- Nach dem Zurücksetzen werden alle Sitzungen beendet.
+- **Account löschen** unter **Konto**: Bestätigung per Passwort (bei reinen SSO-Accounts durch Eintippen von „LÖSCHEN“). Eigene Bilder werden endgültig gelöscht. Gruppen ohne weitere Mitglieder verschwinden mit. Warst du einziger Admin, wird das am längsten dabei gebliebene Mitglied Admin. Der Instanz-Admin kann sich erst löschen, wenn er allein ist.
 
 ## Bedienung
 
 - **Desktop:** Ein Klick auf einen aufgedeckten Monat öffnet ihn als Overlay über der Jahresansicht. `←` und `→` wechseln den Monat, `Esc` oder Browser-Zurück schließen es. Monate, für die du noch nichts hochgeladen hast, öffnen sich als normale Seite mit Upload.
 - **Bilder:** Ein Klick öffnet die Lightbox mit allen Bildern des Monats. Blättern geht mit `←` und `→` oder per Wischen, das Original lässt sich dort herunterladen.
 - **Handy:** Monate öffnen sich als eigene Seite.
+- **Vor einem Jahr:** In der Jahres- und Monatsansicht erscheint eine Karte mit dem gleichen Monat des Vorjahres, wenn du ihn damals aufgedeckt hast.
 
 ## Jahresrückblick: Story & PDF
 
@@ -126,12 +149,14 @@ Jeder Kanal hat einen **Test**-Button. Erinnert wird `REMINDER_DAYS_BEFORE` Tage
 - Kein Open Redirect über `?next=`; Pfade mit `//` werden zusätzlich abgewiesen (SvelteKit-Advisory GHSA-pfhg-q3qv-9q6r ist in SvelteKit 3 behoben). Externe Weiterleitungen sind nur zum OIDC-Anbieter freigegeben
 - Reaktionen, Kommentare, Story und PDF prüfen dieselbe Sichtbarkeitsregel wie die Bilder; PDF-Erzeugung ist auf 6 pro Minute und Person begrenzt
 - Benachrichtigungen: nur `http(s)`-Ziele ohne Zugangsdaten in der URL, 10 s Timeout, keine Weiterleitungen, Tokens und Secrets werden nie wieder angezeigt, Push-API mit eigener Origin-Prüfung
-- Varianten (thumb/large/blur) enthalten keine EXIF-/GPS-Daten. **Hinweis:** Das Original bleibt unverändert und ist für Gruppenmitglieder herunterladbar, inklusive eventueller GPS-Daten
+- Varianten (thumb/large/blur) enthalten keine EXIF-Daten. Originale bleiben bewusst unverändert (inkl. Aufnahmeort) und sind nur für Gruppenmitglieder abrufbar
+- Passwort-Links: zufälliges Token, in der DB nur als SHA-256, einmalig, zeitlich begrenzt; Rate-Limit pro IP und Adresse. Admin-Links darf nur der Instanz-Admin erzeugen (sonst könnte ein Gruppen-Admin fremde Accounts übernehmen)
+- Verwaltungsaktionen (Rollen, Entfernen, Wiederherstellen, Passwort-Links) werden im Admin-Log protokolliert
 
 ## Tests
 
 ```bash
-npm test          # Build + tests/e2e.mjs (Sicherheit & Funktion) + tests/notify.mjs (Kanäle & Erinnerungen) + tests/review.mjs (Story, PDF, PWA)
+npm test          # Build + tests/e2e.mjs (Sicherheit & Funktion) + tests/notify.mjs (Kanäle & Erinnerungen) + tests/review.mjs (Story, PDF, PWA) + tests/manage.mjs (Verwaltung)
 npm run test:ui   # Build + tests/ui.mjs (Barrierefreiheit & Bedienung im Browser, braucht Chrome/Chromium; Pfad über CHROME_PATH)
 ```
 
@@ -140,7 +165,8 @@ Alle Suites starten einen eigenen Server mit temporären Daten:
 - **e2e.mjs** (71 Tests): Zugriffsrechte zwischen Gruppen, Aufdecken-Regel inkl. Reaktionen/Kommentare, CSRF (Formular, multipart, text/plain, ohne Origin), Open Redirects, Host-Header, Rate-Limits, Timing, Session-Handling, Secure-Cookie hinter HTTPS, Upload-Validierung und Pixel-Bomben, parallele Uploads/Einladungen/Setups, Admin-Rechte, EXIF-Entfernung, XSS
 - **notify.mjs** (19 Tests): Kanal-Validierung, Versand an Mock-Server für ntfy/Gotify/Webhook (HMAC)/SMTP/Web Push (verschlüsselt, HTTPS), IDOR auf fremde Kanäle, Push-API-Absicherung, Erinnerungs-Zeitfenster, keine Doppelversände
 - **review.mjs** (16 Tests): Story und PDF zeigen nur aufgedeckte Monate (PDF-Text per `pdftotext` geprüft), Zugriffsschutz, fehlende Bildvarianten, sichere Dateinamen, Rate-Limit, volles Jahr in < 15 s, Manifest/Icons/Offline-Seite, Service Worker cacht keine Fotos
-- **ui.mjs** (56 Tests): axe-core auf allen Seiten (Desktop + Handy, Overlay, Lightbox, Story), kein horizontales Scrollen von 320 bis 1440 px, Touch-Ziele, reine Tastaturbedienung, Fokus-Rückgabe nach dem Overlay, Größenprüfung vor dem Upload, „Bewegung reduzieren“, Story-Steuerung (Tastatur, Tippen, Autoplay), Installierbarkeit laut Chrome, Offline-Seite über den Service Worker, Konsolenfehler
+- **manage.mjs** (26 Tests): Rollen und Letzter-Admin-Schutz, Entfernen/Verlassen inkl. sofortigem Zugriffsverlust, Papierkorb (keine Inhalte sichtbar, Wiederherstellen mit Dateien, Reaktionen und Kommentaren, Konflikte, automatisches Aufräumen), Passwort-Reset per Mail (keine Enumeration, gehashtes Token, einmalig, Ablauf, Rate-Limit, Sitzungen beendet), Admin-Link nur für Instanz-Admin, Notfall-Skript, Account löschen (Dateien weg, Admin-Übergabe), „Vor einem Jahr“ nur wenn aufgedeckt, Gruppe löschen
+- **ui.mjs** (62 Tests): axe-core auf allen Seiten (Desktop + Handy, Overlay, Lightbox, Story), kein horizontales Scrollen von 320 bis 1440 px, Touch-Ziele, reine Tastaturbedienung, Fokus-Rückgabe nach dem Overlay, Größenprüfung vor dem Upload, „Bewegung reduzieren“, Story-Steuerung (Tastatur, Tippen, Autoplay), Installierbarkeit laut Chrome, Offline-Seite über den Service Worker, Gruppen-Einstellungen mit Papierkorb und Gefahrenzone, Passwort-Seiten, Konsolenfehler
 
 ## Entwicklung
 
@@ -158,3 +184,4 @@ Stack: SvelteKit 3 (adapter-node 6, Vite 8), Svelte 5, TypeScript 6, SQLite (bet
 - **M2:** ✅ Detail-Overlay am Desktop, Tastatur-Navigation, Lightbox
 - **M3:** ✅ Reaktionen und Kommentare, Erinnerungen 7 Tage vor Monatsende (ntfy, Gotify, E-Mail, Webhook, Web Push)
 - **M4:** ✅ Jahresend-Story, PDF-Export, PWA
+- **M5:** ✅ Gruppen verwalten, Papierkorb, Passwort vergessen, Account löschen, „Vor einem Jahr“

@@ -2,6 +2,7 @@ import { error } from '@sveltejs/kit';
 import { and, asc, eq } from 'drizzle-orm';
 import { db, schema } from '#lib/server/db/index.ts';
 import { groupMembers, requireGroup } from '#lib/server/access.ts';
+import { yearAgo } from '#lib/server/month.ts';
 import { currentPeriod, isFuture } from '#lib/server/time.ts';
 import type { PageServerLoad } from './$types';
 
@@ -40,7 +41,7 @@ export const load: PageServerLoad = ({ params, locals }) => {
 		const others = inMonth.filter((r) => r.userId !== me.id);
 		let state: Tile['state'];
 		if (isFuture(year, month)) state = 'future';
-		else if (mine && inMonth.length >= members.length) state = 'complete';
+		else if (mine && members.every((mem) => inMonth.some((r) => r.userId === mem.id))) state = 'complete';
 		else if (mine) state = 'mine';
 		else if (others.length > 0) state = 'waiting';
 		else state = 'empty';
@@ -48,12 +49,13 @@ export const load: PageServerLoad = ({ params, locals }) => {
 		const images: Tile['images'] = mine
 			? [mine, ...others].slice(0, 4).map((r) => ({ photoId: r.photoId, variant: 'thumb' as const }))
 			: others.slice(0, 4).map((r) => ({ photoId: r.photoId, variant: 'blur' as const }));
-		tiles.push({ month, state, images, uploaded: inMonth.length });
+		tiles.push({ month, state, images, uploaded: inMonth.filter((r) => members.some((mem) => mem.id === r.userId)).length });
 	}
 
 	const now = currentPeriod();
 	const open = now.year === year ? tiles.find((t) => t.month === now.month) : undefined;
 	const backlog = tiles.filter((t) => t.state === 'empty' || t.state === 'waiting').length;
 
-	return { year, group, members, tiles, current: open, backlog };
+	const ago = now.year === year ? yearAgo(group.id, year, now.month, me.id) : null;
+	return { year, group, members, tiles, current: open, backlog, yearAgo: ago };
 };

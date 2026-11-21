@@ -168,3 +168,35 @@ export const adminLog = sqliteTable('admin_log', {
 	trashPath: text('trash_path'),
 	createdAt: ts('created_at').notNull()
 });
+
+/** Von Admins entfernte Einträge – 30 Tage wiederherstellbar. Dateien liegen in photos/trash/<folder>. */
+export const trashEntries = sqliteTable(
+	'trash_entries',
+	{
+		id: text('id').primaryKey(),
+		groupId: text('group_id')
+			.notNull()
+			.references(() => groups.id, { onDelete: 'cascade' }),
+		userId: text('user_id').references(() => users.id, { onDelete: 'set null' }),
+		year: integer('year').notNull(),
+		month: integer('month').notNull(),
+		removedBy: text('removed_by').references(() => users.id, { onDelete: 'set null' }),
+		reason: text('reason').notNull().default(''),
+		/** JSON: Eintrag, Fotos, Reaktionen, Kommentare zum Wiederherstellen */
+		snapshot: text('snapshot', { mode: 'json' }).notNull(),
+		folder: text('folder').notNull(), // relativ zu PHOTOS_DIR
+		photoCount: integer('photo_count').notNull(),
+		createdAt: ts('created_at').notNull()
+	},
+	(t) => [index('trash_group').on(t.groupId)]
+);
+
+export const passwordResets = sqliteTable('password_resets', {
+	id: text('id').primaryKey(), // sha256(token)
+	userId: text('user_id')
+		.notNull()
+		.references(() => users.id, { onDelete: 'cascade' }),
+	createdBy: text('created_by').references(() => users.id, { onDelete: 'set null' }),
+	expiresAt: ts('expires_at').notNull(),
+	createdAt: ts('created_at').notNull()
+});

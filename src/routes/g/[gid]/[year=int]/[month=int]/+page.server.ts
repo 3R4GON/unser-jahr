@@ -6,7 +6,8 @@ import { canSeeEntry, hasEntry, requireGroup } from '#lib/server/access.ts';
 import { COMMENT_MAX, isReactionKey } from '#lib/months.ts';
 import { loadMonth } from '#lib/server/month.ts';
 import { isFuture, isValidPeriod } from '#lib/server/time.ts';
-import { PhotoError, removeFiles, storePhoto, trashPhoto, type ProcessedPhoto } from '#lib/server/photos.ts';
+import { PhotoError, removeFiles, storePhoto, type ProcessedPhoto } from '#lib/server/photos.ts';
+import { trashEntry } from '#lib/server/entries.ts';
 import { str } from '#lib/server/forms.ts';
 import { config } from '#lib/server/config.ts';
 import type { Actions, PageServerLoad } from './$types';
@@ -192,28 +193,7 @@ export const actions: Actions = {
 			.get();
 		if (!entry || entry.year !== year || entry.month !== month) return fail(404, { error: 'Eintrag nicht gefunden.' });
 
-		const entryPhotos = db.select().from(schema.photos).where(eq(schema.photos.entryId, entry.id)).all();
-		const folder = `${new Date().toISOString().slice(0, 10)}_${entry.id}`;
-		let trashPath: string | null = null;
-		for (const p of entryPhotos) trashPath = await trashPhoto(p.id, p.originalPath, folder);
-
-		db.transaction((tx) => {
-			tx.delete(schema.entries).where(eq(schema.entries.id, entry.id)).run();
-			tx.insert(schema.adminLog)
-				.values({
-					id: newId(),
-					adminId: me.id,
-					action: 'remove_entry',
-					groupId: group.id,
-					targetUserId: entry.userId,
-					year,
-					month,
-					reason,
-					trashPath,
-					createdAt: new Date()
-				})
-				.run();
-		});
+		await trashEntry(entry.id, { removedBy: me.id, reason });
 		return { removed: true };
 	}
 };

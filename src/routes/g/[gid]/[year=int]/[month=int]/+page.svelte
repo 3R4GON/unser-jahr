@@ -6,6 +6,7 @@
 	import { monthImages } from '#lib/lightbox.ts';
 	import MonthEntries from '#lib/components/MonthEntries.svelte';
 	import Lightbox from '#lib/components/Lightbox.svelte';
+	import YearAgo from '#lib/components/YearAgo.svelte';
 	let { data, form } = $props();
 
 	const images = $derived(monthImages(data.people));
@@ -137,6 +138,9 @@
 	{/if}
 
 	<MonthEntries people={data.people} showAdmin={data.canModerate} hideOwnMissing={!data.hasMine} onopen={openImage} />
+	{#if data.yearAgo}
+		<YearAgo groupId={data.group.id} ago={data.yearAgo} />
+	{/if}
 </div>
 
 <Lightbox {images} bind:index={lbIndex} bind:open={lbOpen} />

@@ -51,6 +51,10 @@ const samEntry = srv.one("select e.id from entries e join users u on u.id=e.user
 await admin.action(`/g/${gid}/${prev.y}/${prev.m}?/react`, { entryId: samEntry, type: 'heart' });
 await admin.action(`/g/${gid}/${prev.y}/${prev.m}?/comment`, { entryId: samEntry, text: 'Wunderschön!' });
 await admin.action('/settings?/addChannel', { type: 'ntfy', server: 'https://ntfy.example', topic: 'jahr-chris' });
+// Papierkorb-Eintrag und „Vor einem Jahr“ für die Prüfungen
+await partner.action(`/g/${gid}/${prev2.y}/${prev2.m}?/upload`, form(jpg, 'image/jpeg', 'c.jpg', [], 'Wird entfernt'));
+await admin.action(`/g/${gid}/${prev2.y}/${prev2.m}?/remove`, { entryId: srv.one("select id from entries where title='Wird entfernt'").id, reason: 'Test' });
+await admin.action(`/g/${gid}/${Y - 1}/${M}?/upload`, form(jpg2, 'image/jpeg', 'd.jpg', [], 'Vorjahr'));
 await admin.action(`/g/${gid}/settings?/invite`, { uses: '1' });
 const freshToken = srv.one('select token from invites where uses=0').token;
 
@@ -98,6 +102,8 @@ try {
 		await t.test('Login-Seite', async () => (await go(p, '/login'), await axe(p, 'Login')));
 		await t.test('Einladungsseite', async () => (await go(p, `/invite/${freshToken}`), await axe(p, 'Einladung')));
 		await t.test('ungültige Einladung', async () => (await go(p, '/invite/gibtsnicht'), await axe(p, 'Einladung ungültig')));
+		await t.test('Passwort vergessen', async () => (await go(p, '/passwort/vergessen'), await axe(p, 'Passwort vergessen')));
+		await t.test('Passwort-Link ungültig', async () => (await go(p, '/passwort/neu/gibtsnicht'), await axe(p, 'Passwort-Link ungültig')));
 		await p.context().close();
 	}
 	for (const [vpName, vp] of [
@@ -357,6 +363,39 @@ try {
 		const p = await ctx(admin);
 		await go(p, pages.konto);
 		assert(await p.getByRole('heading', { name: 'Als App nutzen' }).count(), 'Abschnitt fehlt');
+		await p.context().close();
+	});
+
+	console.log('\nVerwaltung');
+	await t.test('Gruppenseite mit Papierkorb, Mitglieder-Aktionen und Gefahrenzone ohne axe-Verstöße (aufgeklappt)', async () => {
+		const p = await ctx(admin);
+		await go(p, pages.gruppe);
+		assert(await p.getByText('Wird entfernt').count() === 0, 'Titel im Papierkorb sichtbar');
+		assert(await p.getByRole('button', { name: 'Wiederherstellen' }).count() === 1, 'Papierkorb-Eintrag fehlt');
+		for (const d of await p.locator('details').all()) await d.evaluate((el) => el.setAttribute('open', ''));
+		await axe(p, 'Gruppe aufgeklappt');
+		await p.context().close();
+	});
+	await t.test('Wiederherstellen per Klick bringt den Eintrag zurück', async () => {
+		const p = await ctx(admin);
+		await go(p, pages.gruppe);
+		await p.getByRole('button', { name: 'Wiederherstellen' }).click();
+		await p.waitForSelector('text=Wiederhergestellt.');
+		eq(await p.getByRole('button', { name: 'Wiederherstellen' }).count(), 0);
+		await p.context().close();
+	});
+	await t.test('„Vor einem Jahr“-Karte führt zum Vorjahresmonat', async () => {
+		const p = await ctx(admin);
+		await go(p, pages.jahr);
+		await p.getByRole('link', { name: /Vor einem Jahr/ }).click();
+		await p.waitForURL(new RegExp(`/g/${gid}/${Y - 1}/${M}$`));
+		await p.context().close();
+	});
+	await t.test('Konto: Account-löschen-Bereich aufgeklappt ohne axe-Verstöße', async () => {
+		const p = await ctx(admin);
+		await go(p, pages.konto);
+		await p.locator('details.delete-details').evaluate((el) => el.setAttribute('open', ''));
+		await axe(p, 'Konto löschen');
 		await p.context().close();
 	});
 

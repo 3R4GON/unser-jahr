@@ -14,7 +14,8 @@ export const load: PageServerLoad = ({ locals, url }) => {
 		oidcEnabled: config.oidcEnabled,
 		oidcLabel: config.oidc.buttonLabel,
 		next: url.searchParams.get('next') ?? '',
-		oidcError: url.searchParams.get('error') ?? ''
+		oidcError: url.searchParams.get('error') ?? '',
+		deleted: url.searchParams.has('deleted')
 	};
 };
 

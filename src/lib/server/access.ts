@@ -1,5 +1,5 @@
 import { error } from '@sveltejs/kit';
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, eq, inArray } from 'drizzle-orm';
 import { db, schema } from './db';
 import type { SessionUser } from './auth';
 
@@ -86,4 +86,27 @@ export function photoWithEntry(photoId: string) {
 		.innerJoin(schema.entries, eq(schema.entries.id, schema.photos.entryId))
 		.where(eq(schema.photos.id, photoId))
 		.get();
+}
+
+/**
+ * Anzeigenamen für beliebige User-IDs einer Gruppe: aktuelle Mitglieder mit Namen,
+ * ehemalige Mitglieder mit „(ehemalig)“, gelöschte Accounts als „Ehemaliges Mitglied“.
+ */
+export function displayNames(userIds: Iterable<string>, members: { id: string; name: string }[]) {
+	const map = new Map(members.map((m) => [m.id, m.name]));
+	const missing = [...new Set(userIds)].filter((id) => !map.has(id));
+	if (missing.length) {
+		for (const u of db.select({ id: schema.users.id, name: schema.users.name }).from(schema.users).where(inArray(schema.users.id, missing)).all())
+			map.set(u.id, `${u.name} (ehemalig)`);
+	}
+	return (id: string) => map.get(id) ?? 'Ehemaliges Mitglied';
+}
+
+/** Anzahl Admins einer Gruppe */
+export function adminCount(groupId: string) {
+	return db
+		.select({ id: schema.memberships.userId })
+		.from(schema.memberships)
+		.where(and(eq(schema.memberships.groupId, groupId), eq(schema.memberships.role, 'admin')))
+		.all().length;
 }

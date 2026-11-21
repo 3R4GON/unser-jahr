@@ -1,7 +1,8 @@
-import { fail } from '@sveltejs/kit';
+import { fail, redirect } from '@sveltejs/kit';
 import { and, asc, eq } from 'drizzle-orm';
 import { db, schema } from '#lib/server/db/index.ts';
-import { hashPassword, newId, validatePassword, verifyPassword } from '#lib/server/auth.ts';
+import { destroySession, hashPassword, newId, validatePassword, verifyPassword } from '#lib/server/auth.ts';
+import { deleteEntriesPermanently, deleteGroupFiles, deleteUserTrash } from '#lib/server/entries.ts';
 import { config } from '#lib/server/config.ts';
 import {
 	MAX_CHANNELS,
@@ -49,6 +50,48 @@ function ownChannel(id: string, userId: string) {
 }
 
 export const actions: Actions = {
+	deleteAccount: async ({ request, locals, cookies }) => {
+		const me = locals.user!;
+		const fd = await request.formData();
+		const u = db.select().from(schema.users).where(eq(schema.users.id, me.id)).get()!;
+		const key = `delete:${me.id}`;
+		if (tooManyAttempts(key, 5)) return fail(429, { deleteError: 'Zu viele Versuche. Bitte später erneut probieren.' });
+		if (u.passwordHash) {
+			if (!(await verifyPassword(str(fd, 'password', 200), u.passwordHash))) {
+				recordAttempt(key);
+				return fail(400, { deleteError: 'Das Passwort stimmt nicht.' });
+			}
+		} else if (str(fd, 'confirm', 20) !== 'LÖSCHEN') {
+			return fail(400, { deleteError: 'Bitte zur Bestätigung LÖSCHEN eingeben.' });
+		}
+		const others = db.select({ id: schema.users.id }).from(schema.users).all().filter((x) => x.id !== me.id);
+		if (u.isInstanceAdmin && others.length)
+			return fail(400, { deleteError: 'Als Instanz-Admin kannst du deinen Account nicht löschen, solange es andere Accounts gibt.' });
+
+		// Gruppen aufräumen: letzte Mitglieder → Gruppe weg; einziger Admin → ältestes anderes Mitglied wird Admin
+		const mine = db.select().from(schema.memberships).where(eq(schema.memberships.userId, me.id)).all();
+		for (const m of mine) {
+			const members = db.select().from(schema.memberships).where(eq(schema.memberships.groupId, m.groupId)).orderBy(asc(schema.memberships.joinedAt)).all();
+			const rest = members.filter((x) => x.userId !== me.id);
+			if (!rest.length) {
+				await deleteGroupFiles(m.groupId);
+				db.delete(schema.groups).where(eq(schema.groups.id, m.groupId)).run();
+			} else if (m.role === 'admin' && !rest.some((x) => x.role === 'admin')) {
+				db.update(schema.memberships)
+					.set({ role: 'admin' })
+					.where(and(eq(schema.memberships.groupId, m.groupId), eq(schema.memberships.userId, rest[0].userId)))
+					.run();
+			}
+		}
+		// Eigene Bilder und Papierkorb-Inhalte endgültig löschen, dann den Account (Rest per Cascade)
+		const entries = db.select({ id: schema.entries.id }).from(schema.entries).where(eq(schema.entries.userId, me.id)).all();
+		await deleteEntriesPermanently(entries.map((e) => e.id));
+		await deleteUserTrash(me.id);
+		db.delete(schema.users).where(eq(schema.users.id, me.id)).run();
+		destroySession(cookies);
+		redirect(303, '/login?deleted=1');
+	},
+
 	addChannel: async ({ request, locals }) => {
 		const fd = await request.formData();
 		const type = str(fd, 'type', 20);

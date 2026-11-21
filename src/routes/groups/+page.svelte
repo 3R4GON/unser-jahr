@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { page } from '$app/state';
 	let { data, form } = $props();
 </script>
 
@@ -6,6 +7,8 @@
 
 <div class="page">
 	<h1>Gruppen</h1>
+	{#if page.url.searchParams.has('left')}<p class="success" role="status">Du hast die Gruppe verlassen.</p>{/if}
+	{#if page.url.searchParams.has('deleted')}<p class="success" role="status">Die Gruppe wurde gelöscht.</p>{/if}
 	{#if data.groups.length === 0}
 		<p class="muted">Du bist noch in keiner Gruppe. Lege eine an oder lass dich einladen.</p>
 	{:else}

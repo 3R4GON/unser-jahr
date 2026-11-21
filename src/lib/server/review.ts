@@ -1,6 +1,6 @@
 import { and, asc, eq } from 'drizzle-orm';
 import { db, schema } from './db';
-import { groupMembers } from './access';
+import { displayNames, groupMembers } from './access';
 import { isFuture } from './time';
 import { REACTIONS } from '#lib/months.ts';
 import type { SessionUser } from './auth';
@@ -12,7 +12,6 @@ import type { SessionUser } from './auth';
  */
 export function loadYearReview(group: { id: string; name: string }, year: number, me: SessionUser) {
 	const members = groupMembers(group.id);
-	const nameOf = new Map(members.map((m) => [m.id, m.name]));
 
 	const entries = db
 		.select()
@@ -57,7 +56,8 @@ export function loadYearReview(group: { id: string; name: string }, year: number
 				.filter((c) => visibleIds.has(c.entryId))
 		: [];
 	const emoji = new Map(REACTIONS.map((r) => [r.key as string, r.emoji]));
-	const who = (id: string) => (id === me.id ? 'Du' : (nameOf.get(id) ?? 'Ehemaliges Mitglied'));
+	const nameOf = displayNames([...entries.map((e) => e.userId), ...reactions.map((r) => r.userId), ...comments.map((c) => c.userId)], members);
+	const who = (id: string) => (id === me.id ? 'Du' : nameOf(id));
 
 	const months = [];
 	let hiddenMonths = 0;
@@ -69,7 +69,7 @@ export function loadYearReview(group: { id: string; name: string }, year: number
 			continue;
 		}
 		// eigener Eintrag zuerst, dann in Reihenfolge der Mitglieder
-		const order = (uid: string) => (uid === me.id ? -1 : members.findIndex((m) => m.id === uid));
+		const order = (uid: string) => (uid === me.id ? -1 : members.findIndex((m) => m.id === uid) + 1 || 999);
 		const people = inMonth
 			.sort((a, b) => order(a.userId) - order(b.userId))
 			.map((e) => {

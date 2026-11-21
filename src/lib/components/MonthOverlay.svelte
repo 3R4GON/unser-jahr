@@ -6,6 +6,7 @@
 	import { monthImages } from '#lib/lightbox.ts';
 	import MonthEntries from './MonthEntries.svelte';
 	import Lightbox from './Lightbox.svelte';
+	import YearAgo from './YearAgo.svelte';
 	import type { MonthData } from '#lib/server/month.ts';
 
 	let { data }: { data: MonthData } = $props();
@@ -118,6 +119,9 @@
 			</header>
 
 			<MonthEntries people={data.people} onopen={openImage} onchanged={reload} />
+			{#if data.yearAgo}
+				<YearAgo groupId={data.group.id} ago={data.yearAgo} />
+			{/if}
 
 			<p class="hint muted">Pfeiltasten ← → wechseln den Monat · Esc schließt</p>
 		</section>

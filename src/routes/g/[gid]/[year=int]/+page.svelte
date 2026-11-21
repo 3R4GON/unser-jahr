@@ -4,6 +4,7 @@
 	import Icon from '#lib/Icon.svelte';
 	import { monthName } from '#lib/months.ts';
 	import MonthOverlay from '#lib/components/MonthOverlay.svelte';
+	import YearAgo from '#lib/components/YearAgo.svelte';
 	import type { MonthData } from '#lib/server/month.ts';
 	let { data } = $props();
 
@@ -87,6 +88,10 @@
 			</span>
 			<Icon name="right" size={18} />
 		</a>
+	{/if}
+
+	{#if data.yearAgo}
+		<YearAgo groupId={data.group.id} ago={data.yearAgo} />
 	{/if}
 
 	<ol class="grid">

@@ -224,6 +224,26 @@
 		{/if}
 	</section>
 
+	<section class="card stack" aria-labelledby="delete-h">
+		<h2 id="delete-h">Account löschen</h2>
+		<p class="muted">
+			Löscht deinen Account mit allen deinen Bildern, Kommentaren und Reaktionen – sofort und endgültig. Gruppen, in denen du allein bist, werden mitgelöscht.
+			Bist du der einzige Admin einer Gruppe, wird das am längsten dabei seiende Mitglied Admin.
+		</p>
+		{#if f?.deleteError}<p class="error" role="alert">{f.deleteError}</p>{/if}
+		<details class="delete-details">
+			<summary>Account löschen …</summary>
+			<form method="POST" action="?/deleteAccount" class="stack">
+				{#if user.hasPassword}
+					<label class="field">Zur Bestätigung dein Passwort<input name="password" type="password" required autocomplete="current-password" /></label>
+				{:else}
+					<label class="field">Zur Bestätigung LÖSCHEN eingeben<input name="confirm" required autocomplete="off" /></label>
+				{/if}
+				<button class="btn danger" type="submit" onclick={(e) => { if (!confirm('Account und alle deine Bilder endgültig löschen?')) e.preventDefault(); }}>Endgültig löschen</button>
+			</form>
+		</details>
+	</section>
+
 	<form method="POST" action="/logout">
 		<button class="btn block" type="submit">Abmelden</button>
 	</form>
@@ -299,6 +319,24 @@
 	}
 	.bad {
 		color: #7d2a1c;
+	}
+	.delete-details summary {
+		display: inline-flex;
+		align-items: center;
+		min-height: 44px;
+		padding: 0 16px;
+		border-radius: 22px;
+		border: 1px solid var(--danger);
+		color: var(--danger);
+		font-weight: 700;
+		cursor: pointer;
+		list-style: none;
+	}
+	.delete-details summary::-webkit-details-marker {
+		display: none;
+	}
+	.delete-details[open] summary {
+		margin-bottom: 12px;
 	}
 	.push,
 	.add {

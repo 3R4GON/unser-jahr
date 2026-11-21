@@ -2,19 +2,21 @@ import { redirect } from '@sveltejs/kit';
 import type { Handle } from '@sveltejs/kit/hooks';
 import { building } from '$app/env';
 import { purgeExpiredSessions, readSession, userCount } from '#lib/server/auth.ts';
-import { purgeTrash } from '#lib/server/photos.ts';
+import { purgeExpiredResets } from '#lib/server/password-reset.ts';
+import { purgeExpiredTrash } from '#lib/server/entries.ts';
 import { startReminderScheduler } from '#lib/server/reminders.ts';
 
-const PUBLIC = ['/login', '/setup', '/invite/', '/auth/', '/api/health'];
+const PUBLIC = ['/login', '/setup', '/invite/', '/auth/', '/api/health', '/passwort/'];
 
 if (!building) {
 	const housekeeping = () => {
 		try {
 			purgeExpiredSessions();
+			purgeExpiredResets();
 		} catch (e) {
 			console.error('Session-Aufräumen fehlgeschlagen', e);
 		}
-		purgeTrash().catch((e) => console.error('Papierkorb-Aufräumen fehlgeschlagen', e));
+		purgeExpiredTrash().catch((e) => console.error('Papierkorb-Aufräumen fehlgeschlagen', e));
 	};
 	housekeeping();
 	setInterval(housekeeping, 6 * 60 * 60 * 1000).unref();

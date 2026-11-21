@@ -461,7 +461,8 @@ try {
 		const r = await admin.action(`/g/${gidA}/${prevM.y}/${prevM.m}?/remove`, { entryId: e, reason: 'Test' });
 		eq(r.type, 'success');
 		eq(q('select * from photos where entry_id=?', e).length, 0, 'Fotos in DB');
-		eq(files('trash').length, 3, 'Dateien im Papierkorb');
+		eq(files('trash').length, 12, 'Dateien im Papierkorb (3 Fotos × Original + 3 Varianten)');
+		eq(q('select * from trash_entries').length, 1, 'Papierkorb-Eintrag');
 		eq(q("select * from admin_log where action='remove_entry'").length, 1, 'Log');
 		eq((await partner.get(`/api/photos/${adminMain}/thumb`)).status, 404, 'nachher verdeckt');
 		eq((await partner.get(`/api/photos/${partnerMain}/original`)).status, 404, 'entferntes Foto nicht mehr abrufbar');

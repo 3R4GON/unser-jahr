@@ -166,37 +166,6 @@ export async function removeFiles(photoId: string, originalPath: string) {
 	await Promise.all(files.map((f) => fs.rm(abs(f), { force: true })));
 }
 
-/** Verschiebt Original in den Papierkorb und löscht die (regenerierbaren) Varianten. */
-export async function trashPhoto(photoId: string, originalPath: string, trashFolder: string) {
-	const dest = path.join('trash', trashFolder, path.basename(originalPath));
-	await fs.mkdir(path.dirname(abs(dest)), { recursive: true });
-	try {
-		await fs.rename(abs(originalPath), abs(dest));
-	} catch {
-		/* Original fehlt bereits */
-	}
-	await Promise.all(
-		Object.keys(VARIANTS).map((v) => fs.rm(abs(derivedRel(photoId, v as Variant)), { force: true }))
-	);
-	return path.join('trash', trashFolder);
-}
-
-export async function purgeTrash() {
-	const dir = path.join(config.photosDir, 'trash');
-	const cutoff = Date.now() - config.trashRetentionDays * 864e5;
-	let items: string[] = [];
-	try {
-		items = await fs.readdir(dir);
-	} catch {
-		return;
-	}
-	for (const name of items) {
-		const p = path.join(dir, name);
-		const st = await fs.stat(p);
-		if (st.mtimeMs < cutoff) await fs.rm(p, { recursive: true, force: true });
-	}
-}
-
 export function absolutePath(rel: string) {
 	const p = path.resolve(config.photosDir, rel);
 	if (!p.startsWith(path.resolve(config.photosDir) + path.sep)) throw new Error('Ungültiger Pfad');

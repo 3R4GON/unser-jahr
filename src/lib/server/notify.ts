@@ -158,6 +158,12 @@ function mailer() {
 	return transport;
 }
 
+/** Einfache Text-Mail (z. B. Passwort zurücksetzen). Wirft, wenn SMTP fehlt oder der Versand scheitert. */
+export async function sendMail(to: string, subject: string, text: string) {
+	if (!config.smtp.host) throw new Error('SMTP ist nicht eingerichtet.');
+	await mailer().sendMail({ from: config.smtp.from, to, subject, text });
+}
+
 export class SendError extends Error {
 	constructor(
 		message: string,
