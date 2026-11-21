@@ -2,7 +2,7 @@ import { and, asc, eq, inArray } from 'drizzle-orm';
 import { db, schema } from './db';
 import { groupMembers } from './access';
 import { isFuture } from './time';
-import { shiftMonth } from '$lib/months';
+import { shiftMonth } from '#lib/months.ts';
 import type { SessionUser } from './auth';
 
 /** Alles, was die Monatsansicht (Seite und Overlay) braucht – Sichtbarkeitsregel inklusive. */

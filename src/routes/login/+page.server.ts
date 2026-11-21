@@ -1,10 +1,10 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { eq } from 'drizzle-orm';
-import { db, schema } from '$lib/server/db';
-import { createSession, verifyPassword } from '$lib/server/auth';
-import { safeNext, str } from '$lib/server/forms';
-import { config } from '$lib/server/config';
-import { recordAttempt, resetAttempts, tooManyAttempts } from '$lib/server/ratelimit';
+import { db, schema } from '#lib/server/db/index.ts';
+import { createSession, verifyPassword } from '#lib/server/auth.ts';
+import { safeNext, str } from '#lib/server/forms.ts';
+import { config } from '#lib/server/config.ts';
+import { recordAttempt, resetAttempts, tooManyAttempts } from '#lib/server/ratelimit.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = ({ locals, url }) => {

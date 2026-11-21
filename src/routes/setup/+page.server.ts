@@ -1,8 +1,8 @@
 import { fail, redirect } from '@sveltejs/kit';
-import { db, schema } from '$lib/server/db';
-import { createSession, hashPassword, newId, userCount, validatePassword } from '$lib/server/auth';
-import { isEmail, str } from '$lib/server/forms';
-import { config } from '$lib/server/config';
+import { db, schema } from '#lib/server/db/index.ts';
+import { createSession, hashPassword, newId, userCount, validatePassword } from '#lib/server/auth.ts';
+import { isEmail, str } from '#lib/server/forms.ts';
+import { config } from '#lib/server/config.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = () => {

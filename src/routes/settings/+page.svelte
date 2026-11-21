@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { enhance } from '$app/forms';
-	import { invalidateAll } from '$app/navigation';
-	import Icon from '$lib/Icon.svelte';
-	import { ACCENTS } from '$lib/months';
+	import { refreshAll } from '$app/navigation';
+	import Icon from '#lib/Icon.svelte';
+	import { ACCENTS } from '#lib/months.ts';
 	let { data, form } = $props();
 	const user = $derived(data.user!);
 	const f = $derived(form as Record<string, any> | null);
@@ -64,7 +64,7 @@
 			await api('POST', { ...sub.toJSON(), device: deviceName() });
 			currentEndpoint = sub.endpoint;
 			pushState = 'on';
-			await invalidateAll();
+			await refreshAll();
 		} catch (e) {
 			pushError = `Push konnte nicht aktiviert werden (${e instanceof Error ? e.message : e}).`;
 			pushState = 'off';
@@ -81,7 +81,7 @@
 			}
 			currentEndpoint = null;
 			pushState = 'off';
-			await invalidateAll();
+			await refreshAll();
 		} catch (e) {
 			pushError = `Fehler beim Deaktivieren (${e instanceof Error ? e.message : e}).`;
 			pushState = 'on';

@@ -1,7 +1,7 @@
 import { fail, redirect } from '@sveltejs/kit';
-import { db, schema } from '$lib/server/db';
-import { newId } from '$lib/server/auth';
-import { str } from '$lib/server/forms';
+import { db, schema } from '#lib/server/db/index.ts';
+import { newId } from '#lib/server/auth.ts';
+import { str } from '#lib/server/forms.ts';
 import type { Actions } from './$types';
 
 export const actions: Actions = {

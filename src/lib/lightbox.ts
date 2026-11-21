@@ -1,4 +1,4 @@
-import type { MonthPerson } from '$lib/server/month';
+import type { MonthPerson } from '#lib/server/month.ts';
 
 export type LightboxImage = { id: string; alt: string; caption: string };
 

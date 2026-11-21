@@ -1,7 +1,6 @@
-import { json } from '@sveltejs/kit';
-import { userCount } from '$lib/server/auth';
+import { userCount } from '#lib/server/auth.ts';
 
 export const GET = () => {
 	userCount(); // prüft, ob die Datenbank antwortet
-	return json({ ok: true });
+	return Response.json({ ok: true });
 };

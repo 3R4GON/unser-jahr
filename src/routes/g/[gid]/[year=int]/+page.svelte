@@ -1,10 +1,10 @@
 <script lang="ts">
-	import { goto, preloadData, pushState } from '$app/navigation';
+	import { goto, preloadData } from '$app/navigation';
 	import { page } from '$app/state';
-	import Icon from '$lib/Icon.svelte';
-	import { monthName } from '$lib/months';
-	import MonthOverlay from '$lib/components/MonthOverlay.svelte';
-	import type { MonthData } from '$lib/server/month';
+	import Icon from '#lib/Icon.svelte';
+	import { monthName } from '#lib/months.ts';
+	import MonthOverlay from '#lib/components/MonthOverlay.svelte';
+	import type { MonthData } from '#lib/server/month.ts';
 	let { data } = $props();
 
 	// Nach dem Schließen des Overlays den Fokus auf die Kachel des zuletzt gezeigten Monats setzen
@@ -33,8 +33,9 @@
 		const href = (e.currentTarget as HTMLAnchorElement).href;
 		overlayWasOpen = true;
 		const r = await preloadData(href);
-		if (r.type === 'loaded' && r.status === 200) pushState(href, { month: r.data as MonthData });
-		else goto(href);
+		// Fehler (z. B. 404) oder Redirect → normale Navigation, die zeigt dann die passende Seite
+		if (r.type === 'loaded' && r.status === 200) await goto(href, { shallow: true, reset: false, state: { month: r.data as MonthData } });
+		else await goto(href);
 	}
 
 	const tilts = [-1.2, 0.8, -0.4, 1.2, -0.8, 0.4, -1.2, 0.8, 0, -0.8, 1.2, -0.4];

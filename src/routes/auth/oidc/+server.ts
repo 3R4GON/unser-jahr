@@ -1,7 +1,7 @@
 import { redirect } from '@sveltejs/kit';
-import { client, oidcConfig } from '$lib/server/oidc';
-import { config } from '$lib/server/config';
-import { safeNext } from '$lib/server/forms';
+import { client, oidcConfig } from '#lib/server/oidc.ts';
+import { config } from '#lib/server/config.ts';
+import { safeNext } from '#lib/server/forms.ts';
 import type { RequestHandler } from './$types';
 
 export const GET: RequestHandler = async ({ url, cookies }) => {
@@ -33,5 +33,6 @@ export const GET: RequestHandler = async ({ url, cookies }) => {
 		code_challenge_method: 'S256',
 		state
 	});
-	redirect(303, authUrl.href);
+	// Externe Weiterleitung nur zum Login-Anbieter (SvelteKit 3 verlangt die explizite Freigabe)
+	redirect(303, authUrl.href, { external: [authUrl.origin] });
 };

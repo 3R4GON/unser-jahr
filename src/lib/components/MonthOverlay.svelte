@@ -1,12 +1,12 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { goto, invalidateAll, preloadData, replaceState } from '$app/navigation';
-	import Icon from '$lib/Icon.svelte';
-	import { monthName } from '$lib/months';
-	import { monthImages } from '$lib/lightbox';
+	import { goto, preloadData, refreshAll } from '$app/navigation';
+	import Icon from '#lib/Icon.svelte';
+	import { monthName } from '#lib/months.ts';
+	import { monthImages } from '#lib/lightbox.ts';
 	import MonthEntries from './MonthEntries.svelte';
 	import Lightbox from './Lightbox.svelte';
-	import type { MonthData } from '$lib/server/month';
+	import type { MonthData } from '#lib/server/month.ts';
 
 	let { data }: { data: MonthData } = $props();
 
@@ -47,8 +47,9 @@
 			const r = await preloadData(url);
 			if (r.type === 'loaded' && r.status === 200 && (r.data as MonthData).hasMine) {
 				lbOpen = false;
-				replaceState(url, { month: r.data as MonthData });
+				await goto(url, { shallow: true, replace: true, reset: false, state: { month: r.data as MonthData } });
 			} else {
+				// nicht aufgedeckt, Fehler oder Redirect → normale Seite (zeigt Upload bzw. Fehlerseite)
 				await goto(url);
 			}
 		} finally {
@@ -59,9 +60,15 @@
 	/** Nach Reaktion/Kommentar: Monatsdaten frisch laden und den Overlay-Zustand ersetzen */
 	async function reload() {
 		const url = href(data);
-		await invalidateAll();
+		// refreshAll lässt page.state (das Overlay) bestehen und lädt die Jahresansicht neu
+		await refreshAll();
 		const r = await preloadData(url);
-		if (r.type === 'loaded' && r.status === 200) replaceState(url, { month: r.data as MonthData });
+		if (r.type === 'loaded' && r.status === 200) {
+			await goto(url, { shallow: true, replace: true, reset: false, state: { month: r.data as MonthData } });
+		} else {
+			// z. B. Eintrag inzwischen entfernt → echte Seite laden statt veraltete Daten zu zeigen
+			await goto(url);
+		}
 	}
 
 	function openImage(id: string) {
@@ -87,7 +94,14 @@
 	}
 </script>
 
-<dialog bind:this={dialog} class="overlay" aria-labelledby="overlay-title" {onkeydown} {oncancel} {onclick}>
+<dialog
+	bind:this={dialog}
+	class="overlay"
+	aria-labelledby="overlay-title"
+	onkeydown={onkeydown}
+	oncancel={oncancel}
+	onclick={onclick}
+>
 	<div class="row">
 		<button class="side btn icon-btn" type="button" onclick={() => show(data.prev)} disabled={busy} aria-label={`Vorheriger Monat: ${monthName(data.prev.month)}`}>
 			<Icon name="left" size={24} />
@@ -112,7 +126,12 @@
 			<Icon name="right" size={24} />
 		</button>
 	</div>
-	<Lightbox {images} bind:index={lbIndex} bind:open={lbOpen} />
+
+	<Lightbox
+		images={images}
+		bind:index={lbIndex}
+		bind:open={lbOpen}
+	/>
 </dialog>
 
 <style>
@@ -167,7 +186,7 @@
 		flex-direction: column;
 		gap: 28px;
 	}
-	.sheet[aria-busy='true'] {
+	.sheet[aria-busy="true"] {
 		opacity: 0.7;
 	}
 	header {

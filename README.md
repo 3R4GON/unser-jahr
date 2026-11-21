@@ -105,7 +105,7 @@ Jeder Kanal hat einen **Test**-Button. Erinnert wird `REMINDER_DAYS_BEFORE` Tage
 - Login-Rate-Limit (8 Fehlversuche pro IP + E-Mail bzw. 40 pro IP in 15 Minuten), gleiche Antwortzeit für unbekannte Accounts
 - Uploads: Formaterkennung über die Datei-Signatur statt über den Dateinamen, Größen- und Pixel-Limit (100 MP) gegen Dekompressionsbomben, keine Dateireste bei Fehlern
 - Einladungen und Setup sind gegen gleichzeitige Requests abgesichert (Transaktionen)
-- Kein Open Redirect über `?next=`, Pfade mit `//` werden abgewiesen (Workaround für SvelteKit-Advisory GHSA-pfhg-q3qv-9q6r, das erst in SvelteKit 3 behoben ist)
+- Kein Open Redirect über `?next=`; Pfade mit `//` werden zusätzlich abgewiesen (SvelteKit-Advisory GHSA-pfhg-q3qv-9q6r ist in SvelteKit 3 behoben). Externe Weiterleitungen sind nur zum OIDC-Anbieter freigegeben
 - Reaktionen und Kommentare prüfen dieselbe Sichtbarkeitsregel wie die Bilder
 - Benachrichtigungen: nur `http(s)`-Ziele ohne Zugangsdaten in der URL, 10 s Timeout, keine Weiterleitungen, Tokens und Secrets werden nie wieder angezeigt, Push-API mit eigener Origin-Prüfung
 - Varianten (thumb/large/blur) enthalten keine EXIF-/GPS-Daten. **Hinweis:** Das Original bleibt unverändert und ist für Gruppenmitglieder herunterladbar, inklusive eventueller GPS-Daten
@@ -132,7 +132,7 @@ npm run check        # Typprüfung
 npm run db:generate  # nach Änderungen an src/lib/server/db/schema.ts
 ```
 
-Stack: SvelteKit 2 (adapter-node), Svelte 5, SQLite (better-sqlite3 + Drizzle ORM), sharp, heic-convert, exifr, openid-client.
+Stack: SvelteKit 3 (adapter-node 6, Vite 8), Svelte 5, TypeScript 6, SQLite (better-sqlite3 + Drizzle ORM), sharp, heic-convert, exifr, openid-client.
 
 ## Roadmap
 

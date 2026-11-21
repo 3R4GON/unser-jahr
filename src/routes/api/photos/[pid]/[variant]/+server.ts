@@ -1,8 +1,8 @@
 import fs from 'node:fs';
 import { Readable } from 'node:stream';
 import { error } from '@sveltejs/kit';
-import { canSeeEntry, membership, photoWithEntry } from '$lib/server/access';
-import { absolutePath, derivedRel, VARIANTS, type Variant } from '$lib/server/photos';
+import { canSeeEntry, membership, photoWithEntry } from '#lib/server/access.ts';
+import { absolutePath, derivedRel, VARIANTS, type Variant } from '#lib/server/photos.ts';
 import type { RequestHandler } from './$types';
 
 export const GET: RequestHandler = async ({ params, locals }) => {

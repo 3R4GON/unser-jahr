@@ -2,7 +2,7 @@ import { and, eq, sql } from 'drizzle-orm';
 import { db, schema } from './db';
 import { config } from './config';
 import { sendToUser } from './notify';
-import { monthName } from '$lib/months';
+import { monthName } from '#lib/months.ts';
 
 const now = () => (config.reminders.testNow ? new Date(config.reminders.testNow) : new Date());
 

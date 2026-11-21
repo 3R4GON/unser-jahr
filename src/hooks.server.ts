@@ -1,8 +1,9 @@
-import { redirect, type Handle } from '@sveltejs/kit';
-import { building } from '$app/environment';
-import { purgeExpiredSessions, readSession, userCount } from '$lib/server/auth';
-import { purgeTrash } from '$lib/server/photos';
-import { startReminderScheduler } from '$lib/server/reminders';
+import { redirect } from '@sveltejs/kit';
+import type { Handle } from '@sveltejs/kit/hooks';
+import { building } from '$app/env';
+import { purgeExpiredSessions, readSession, userCount } from '#lib/server/auth.ts';
+import { purgeTrash } from '#lib/server/photos.ts';
+import { startReminderScheduler } from '#lib/server/reminders.ts';
 
 const PUBLIC = ['/login', '/setup', '/invite/', '/auth/', '/api/health'];
 
@@ -21,8 +22,8 @@ if (!building) {
 }
 
 export const handle: Handle = async ({ event, resolve }) => {
-	// Workaround für GHSA-pfhg-q3qv-9q6r (Open Redirect bei use:enhance auf Pfaden mit "//",
-	// erst in SvelteKit 3 behoben): solche Pfade gar nicht erst routen
+	// Zusätzliche Absicherung zu GHSA-pfhg-q3qv-9q6r (Open Redirect bei use:enhance auf Pfaden mit "//",
+	// in SvelteKit 3 behoben): solche Pfade gar nicht erst routen
 	if (event.url.pathname.startsWith('//') || event.url.pathname.includes('\\')) {
 		return new Response('Not found', { status: 404 });
 	}

@@ -1,11 +1,11 @@
 import { redirect } from '@sveltejs/kit';
 import { eq } from 'drizzle-orm';
-import { client, oidcConfig } from '$lib/server/oidc';
-import { config } from '$lib/server/config';
-import { db, schema } from '$lib/server/db';
-import { createSession, newId } from '$lib/server/auth';
-import { findInvite, redeemInTx, redeemInvite } from '$lib/server/invites';
-import { safeNext } from '$lib/server/forms';
+import { client, oidcConfig } from '#lib/server/oidc.ts';
+import { config } from '#lib/server/config.ts';
+import { db, schema } from '#lib/server/db/index.ts';
+import { createSession, newId } from '#lib/server/auth.ts';
+import { findInvite, redeemInTx, redeemInvite } from '#lib/server/invites.ts';
+import { safeNext } from '#lib/server/forms.ts';
 import type { RequestHandler } from './$types';
 
 const fail = (msg: string) => redirect(303, `/login?error=${encodeURIComponent(msg)}`);

@@ -1,14 +1,14 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import { and, eq } from 'drizzle-orm';
-import { db, schema } from '$lib/server/db';
-import { newId } from '$lib/server/auth';
-import { canSeeEntry, hasEntry, requireGroup } from '$lib/server/access';
-import { COMMENT_MAX, isReactionKey } from '$lib/months';
-import { loadMonth } from '$lib/server/month';
-import { isFuture, isValidPeriod } from '$lib/server/time';
-import { PhotoError, removeFiles, storePhoto, trashPhoto, type ProcessedPhoto } from '$lib/server/photos';
-import { str } from '$lib/server/forms';
-import { config } from '$lib/server/config';
+import { db, schema } from '#lib/server/db/index.ts';
+import { newId } from '#lib/server/auth.ts';
+import { canSeeEntry, hasEntry, requireGroup } from '#lib/server/access.ts';
+import { COMMENT_MAX, isReactionKey } from '#lib/months.ts';
+import { loadMonth } from '#lib/server/month.ts';
+import { isFuture, isValidPeriod } from '#lib/server/time.ts';
+import { PhotoError, removeFiles, storePhoto, trashPhoto, type ProcessedPhoto } from '#lib/server/photos.ts';
+import { str } from '#lib/server/forms.ts';
+import { config } from '#lib/server/config.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 const MAX_EXTRAS = 3;

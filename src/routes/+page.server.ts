@@ -1,6 +1,6 @@
 import { redirect } from '@sveltejs/kit';
-import { groupsOf } from '$lib/server/access';
-import { currentPeriod } from '$lib/server/time';
+import { groupsOf } from '#lib/server/access.ts';
+import { currentPeriod } from '#lib/server/time.ts';
 import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = ({ locals }) => {

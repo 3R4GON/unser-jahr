@@ -1,9 +1,8 @@
 <script lang="ts">
-	import { enhance } from '$app/forms';
-	import type { SubmitFunction } from '@sveltejs/kit';
-	import Icon from '$lib/Icon.svelte';
-	import { COMMENT_MAX, REACTIONS } from '$lib/months';
-	import type { MonthPerson } from '$lib/server/month';
+	import { enhance, type SubmitFunction } from '$app/forms';
+	import Icon from '#lib/Icon.svelte';
+	import { COMMENT_MAX, REACTIONS } from '#lib/months.ts';
+	import type { MonthPerson } from '#lib/server/month.ts';
 
 	let {
 		people,
@@ -11,20 +10,25 @@
 		hideOwnMissing = false,
 		onopen,
 		onchanged
-	}: {
+
+		/** Im Overlay: Daten selbst neu laden (Shallow-State wird nicht automatisch invalidiert) */
+	}: { 
 		people: MonthPerson[];
 		showAdmin?: boolean;
 		hideOwnMissing?: boolean;
 		onopen: (photoId: string) => void;
-		/** Im Overlay: Daten selbst neu laden (Shallow-State wird nicht automatisch invalidiert) */
-		onchanged?: () => Promise<void>;
-	} = $props();
+		onchanged?: () => Promise<void>
+	 } = $props();
 
 	let pending = $state<string | null>(null);
 	let commentErrors = $state<Record<string, string>>({});
 
-	const refresh: SubmitFunction = ({ formElement }) => {
-		pending = formElement.dataset.key ?? 'x';
+	const refresh: SubmitFunction = ({ formElement, submitter, cancel }) => {
+		const formKey = formElement.dataset.key ?? 'x';
+		if (pending === formKey) return cancel(); // Doppelklick ignorieren
+		pending = formKey;
+		// Fokus merken: nach dem Neuladen der Daten wird das Element neu gerendert
+		const focusKey = (submitter as HTMLElement | null)?.dataset.focusKey;
 		return async ({ result, update }) => {
 			const key = formElement.dataset.entry ?? '';
 			if (result.type === 'failure' && key) {
@@ -37,6 +41,9 @@
 			if (result.type === 'success' && onchanged) await onchanged();
 			else await update({ reset: false });
 			pending = null;
+			if (focusKey && (!document.activeElement || document.activeElement === document.body)) {
+				document.querySelector<HTMLElement>(`[data-focus-key="${CSS.escape(focusKey)}"]`)?.focus();
+			}
 		};
 	};
 
@@ -48,9 +55,12 @@
 	}
 
 	const shown = $derived(people.filter((p) => !(hideOwnMissing && p.isMe && p.status === 'missing')));
-	const fmtDate = (d: Date | null) =>
-		d ? new Date(d).toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' }) : '';
-	const tilt = (i: number) => (i % 2 === 0 ? -1.5 : 1.5);
+
+	const fmtDate = (d: Date | null) => d
+		? new Date(d).toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' })
+		: '';
+
+	const tilt = (i: number) => i % 2 === 0 ? -1.5 : 1.5;
 </script>
 
 <div class="people">
@@ -102,7 +112,8 @@
 									aria-pressed={r.mine}
 									aria-label={`${r.label}${r.count ? ` (${r.names.join(', ')})` : ''}`}
 									title={r.count ? r.names.join(', ') : r.label}
-									disabled={pending === `r-${p.entry.id}`}
+									aria-disabled={pending === `r-${p.entry.id}`}
+									data-focus-key={`r-${p.entry.id}-${r.key}`}
 								>
 									<span aria-hidden="true">{r.emoji}</span>{#if r.count > 1}<span class="count" aria-hidden="true">{r.count}</span>{/if}
 								</button>

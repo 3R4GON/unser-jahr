@@ -1,6 +1,6 @@
 <script lang="ts">
-	import Icon from '$lib/Icon.svelte';
-	import type { LightboxImage } from '$lib/lightbox';
+	import Icon from '#lib/Icon.svelte';
+	import type { LightboxImage } from '#lib/lightbox.ts';
 
 	let {
 		images,

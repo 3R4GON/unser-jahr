@@ -1,10 +1,10 @@
 import { error, fail } from '@sveltejs/kit';
 import { and, eq, gt, desc } from 'drizzle-orm';
-import { db, schema } from '$lib/server/db';
-import { randomToken } from '$lib/server/auth';
-import { groupMembers, requireGroup } from '$lib/server/access';
-import { config } from '$lib/server/config';
-import { str } from '$lib/server/forms';
+import { db, schema } from '#lib/server/db/index.ts';
+import { randomToken } from '#lib/server/auth.ts';
+import { groupMembers, requireGroup } from '#lib/server/access.ts';
+import { config } from '#lib/server/config.ts';
+import { str } from '#lib/server/forms.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = ({ params, locals, url }) => {

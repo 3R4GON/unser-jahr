@@ -1,5 +1,5 @@
 <script lang="ts">
-	import AuthShell from '$lib/AuthShell.svelte';
+	import AuthShell from '#lib/AuthShell.svelte';
 	let { data, form } = $props();
 	const oidcHref = $derived(`/auth/oidc${data.next ? `?next=${encodeURIComponent(data.next)}` : ''}`);
 </script>

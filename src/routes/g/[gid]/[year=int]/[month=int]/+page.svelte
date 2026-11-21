@@ -1,11 +1,11 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import { goto } from '$app/navigation';
-	import Icon from '$lib/Icon.svelte';
-	import { monthName } from '$lib/months';
-	import { monthImages } from '$lib/lightbox';
-	import MonthEntries from '$lib/components/MonthEntries.svelte';
-	import Lightbox from '$lib/components/Lightbox.svelte';
+	import Icon from '#lib/Icon.svelte';
+	import { monthName } from '#lib/months.ts';
+	import { monthImages } from '#lib/lightbox.ts';
+	import MonthEntries from '#lib/components/MonthEntries.svelte';
+	import Lightbox from '#lib/components/Lightbox.svelte';
 	let { data, form } = $props();
 
 	const images = $derived(monthImages(data.people));

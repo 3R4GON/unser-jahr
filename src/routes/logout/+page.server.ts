@@ -1,5 +1,5 @@
 import { redirect } from '@sveltejs/kit';
-import { destroySession } from '$lib/server/auth';
+import { destroySession } from '#lib/server/auth.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = () => redirect(303, '/');

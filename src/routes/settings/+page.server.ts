@@ -1,8 +1,8 @@
 import { fail } from '@sveltejs/kit';
 import { and, asc, eq } from 'drizzle-orm';
-import { db, schema } from '$lib/server/db';
-import { hashPassword, newId, validatePassword, verifyPassword } from '$lib/server/auth';
-import { config } from '$lib/server/config';
+import { db, schema } from '#lib/server/db/index.ts';
+import { hashPassword, newId, validatePassword, verifyPassword } from '#lib/server/auth.ts';
+import { config } from '#lib/server/config.ts';
 import {
 	MAX_CHANNELS,
 	SendError,
@@ -11,10 +11,10 @@ import {
 	sendTo,
 	vapidKeys,
 	type ChannelConfig
-} from '$lib/server/notify';
-import { str } from '$lib/server/forms';
-import { ACCENTS } from '$lib/months';
-import { recordAttempt, tooManyAttempts } from '$lib/server/ratelimit';
+} from '#lib/server/notify.ts';
+import { str } from '#lib/server/forms.ts';
+import { ACCENTS } from '#lib/months.ts';
+import { recordAttempt, tooManyAttempts } from '#lib/server/ratelimit.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = ({ locals }) => {

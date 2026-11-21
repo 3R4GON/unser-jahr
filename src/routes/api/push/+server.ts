@@ -1,8 +1,8 @@
-import { error, json } from '@sveltejs/kit';
+import { error } from '@sveltejs/kit';
 import { and, eq, sql } from 'drizzle-orm';
-import { db, schema } from '$lib/server/db';
-import { newId } from '$lib/server/auth';
-import { MAX_CHANNELS, parsePushSubscription } from '$lib/server/notify';
+import { db, schema } from '#lib/server/db/index.ts';
+import { newId } from '#lib/server/auth.ts';
+import { MAX_CHANNELS, parsePushSubscription } from '#lib/server/notify.ts';
 import type { RequestHandler } from './$types';
 
 function guard(request: Request, url: URL) {
@@ -27,7 +27,7 @@ export const POST: RequestHandler = async ({ request, url, locals }) => {
 	const existing = db.select().from(schema.notificationChannels).where(byEndpoint(locals.user.id, sub.endpoint)).get();
 	if (existing) {
 		db.update(schema.notificationChannels).set({ config: sub, enabled: true }).where(eq(schema.notificationChannels.id, existing.id)).run();
-		return json({ ok: true, id: existing.id });
+		return Response.json({ ok: true, id: existing.id });
 	}
 	const count = db.select().from(schema.notificationChannels).where(eq(schema.notificationChannels.userId, locals.user.id)).all().length;
 	if (count >= MAX_CHANNELS) error(400, `Höchstens ${MAX_CHANNELS} Kanäle.`);
@@ -35,7 +35,7 @@ export const POST: RequestHandler = async ({ request, url, locals }) => {
 	db.insert(schema.notificationChannels)
 		.values({ id, userId: locals.user.id, type: 'webpush', config: sub, enabled: true, createdAt: new Date() })
 		.run();
-	return json({ ok: true, id });
+	return Response.json({ ok: true, id });
 };
 
 /** Push-Abo dieses Geräts entfernen */
@@ -45,5 +45,5 @@ export const DELETE: RequestHandler = async ({ request, url, locals }) => {
 	const body = (await request.json().catch(() => null)) as { endpoint?: unknown } | null;
 	if (typeof body?.endpoint !== 'string') error(400);
 	db.delete(schema.notificationChannels).where(byEndpoint(locals.user.id, body.endpoint)).run();
-	return json({ ok: true });
+	return Response.json({ ok: true });
 };

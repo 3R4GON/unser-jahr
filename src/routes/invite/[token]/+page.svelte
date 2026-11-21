@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import AuthShell from '$lib/AuthShell.svelte';
+	import AuthShell from '#lib/AuthShell.svelte';
 	let { data, form } = $props();
 	const token = $derived(page.params.token);
 </script>

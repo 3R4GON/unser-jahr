@@ -1,11 +1,11 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { eq } from 'drizzle-orm';
-import { db, schema } from '$lib/server/db';
-import { createSession, hashPassword, newId, validatePassword } from '$lib/server/auth';
-import { findInvite, redeemInTx, redeemInvite } from '$lib/server/invites';
-import { isEmail, str } from '$lib/server/forms';
-import { config } from '$lib/server/config';
-import { recordAttempt, tooManyAttempts } from '$lib/server/ratelimit';
+import { db, schema } from '#lib/server/db/index.ts';
+import { createSession, hashPassword, newId, validatePassword } from '#lib/server/auth.ts';
+import { findInvite, redeemInTx, redeemInvite } from '#lib/server/invites.ts';
+import { isEmail, str } from '#lib/server/forms.ts';
+import { config } from '#lib/server/config.ts';
+import { recordAttempt, tooManyAttempts } from '#lib/server/ratelimit.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = ({ params, locals }) => {

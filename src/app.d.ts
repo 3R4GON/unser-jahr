@@ -1,5 +1,5 @@
-import type { SessionUser } from '$lib/server/auth';
-import type { MonthData } from '$lib/server/month';
+import type { SessionUser } from '#lib/server/auth.ts';
+import type { MonthData } from '#lib/server/month.ts';
 
 declare global {
 	namespace App {

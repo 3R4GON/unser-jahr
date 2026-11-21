@@ -1,8 +1,8 @@
 import { error } from '@sveltejs/kit';
 import { and, asc, eq } from 'drizzle-orm';
-import { db, schema } from '$lib/server/db';
-import { groupMembers, requireGroup } from '$lib/server/access';
-import { currentPeriod, isFuture } from '$lib/server/time';
+import { db, schema } from '#lib/server/db/index.ts';
+import { groupMembers, requireGroup } from '#lib/server/access.ts';
+import { currentPeriod, isFuture } from '#lib/server/time.ts';
 import type { PageServerLoad } from './$types';
 
 export type Tile = {
