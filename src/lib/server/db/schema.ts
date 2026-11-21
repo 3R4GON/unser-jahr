@@ -1,0 +1,170 @@
+import { sqliteTable, text, integer, primaryKey, uniqueIndex, index } from 'drizzle-orm/sqlite-core';
+
+const ts = (name: string) => integer(name, { mode: 'timestamp_ms' });
+
+export const users = sqliteTable('users', {
+	id: text('id').primaryKey(),
+	name: text('name').notNull(),
+	email: text('email').unique(),
+	passwordHash: text('password_hash'),
+	oidcSub: text('oidc_sub').unique(),
+	isInstanceAdmin: integer('is_instance_admin', { mode: 'boolean' }).notNull().default(false),
+	accent: text('accent').notNull().default('#B4532A'),
+	createdAt: ts('created_at').notNull()
+});
+
+export const sessions = sqliteTable('sessions', {
+	id: text('id').primaryKey(), // sha256(token)
+	userId: text('user_id')
+		.notNull()
+		.references(() => users.id, { onDelete: 'cascade' }),
+	expiresAt: ts('expires_at').notNull()
+});
+
+export const groups = sqliteTable('groups', {
+	id: text('id').primaryKey(),
+	name: text('name').notNull(),
+	createdBy: text('created_by').references(() => users.id, { onDelete: 'set null' }),
+	createdAt: ts('created_at').notNull()
+});
+
+export const memberships = sqliteTable(
+	'memberships',
+	{
+		groupId: text('group_id')
+			.notNull()
+			.references(() => groups.id, { onDelete: 'cascade' }),
+		userId: text('user_id')
+			.notNull()
+			.references(() => users.id, { onDelete: 'cascade' }),
+		role: text('role', { enum: ['admin', 'member'] }).notNull().default('member'),
+		joinedAt: ts('joined_at').notNull()
+	},
+	(t) => [primaryKey({ columns: [t.groupId, t.userId] })]
+);
+
+export const invites = sqliteTable('invites', {
+	token: text('token').primaryKey(),
+	groupId: text('group_id')
+		.notNull()
+		.references(() => groups.id, { onDelete: 'cascade' }),
+	createdBy: text('created_by').references(() => users.id, { onDelete: 'set null' }),
+	expiresAt: ts('expires_at').notNull(),
+	maxUses: integer('max_uses').notNull().default(1),
+	uses: integer('uses').notNull().default(0),
+	createdAt: ts('created_at').notNull()
+});
+
+export const entries = sqliteTable(
+	'entries',
+	{
+		id: text('id').primaryKey(),
+		groupId: text('group_id')
+			.notNull()
+			.references(() => groups.id, { onDelete: 'cascade' }),
+		userId: text('user_id')
+			.notNull()
+			.references(() => users.id, { onDelete: 'cascade' }),
+		year: integer('year').notNull(),
+		month: integer('month').notNull(), // 1–12
+		title: text('title').notNull().default(''),
+		note: text('note').notNull().default(''),
+		createdAt: ts('created_at').notNull()
+	},
+	(t) => [
+		uniqueIndex('entries_unique_slot').on(t.groupId, t.userId, t.year, t.month),
+		index('entries_group_period').on(t.groupId, t.year, t.month)
+	]
+);
+
+export const photos = sqliteTable(
+	'photos',
+	{
+		id: text('id').primaryKey(),
+		entryId: text('entry_id')
+			.notNull()
+			.references(() => entries.id, { onDelete: 'cascade' }),
+		kind: text('kind', { enum: ['main', 'extra'] }).notNull(),
+		position: integer('position').notNull(), // 0 = main, 1–3 = extras
+		originalPath: text('original_path').notNull(), // relativ zu PHOTOS_DIR
+		originalName: text('original_name').notNull().default(''),
+		mime: text('mime').notNull(),
+		width: integer('width').notNull(),
+		height: integer('height').notNull(),
+		takenAt: ts('taken_at'),
+		sha256: text('sha256').notNull(),
+		createdAt: ts('created_at').notNull()
+	},
+	(t) => [uniqueIndex('photos_entry_position').on(t.entryId, t.position)]
+);
+
+export const reactions = sqliteTable(
+	'reactions',
+	{
+		entryId: text('entry_id')
+			.notNull()
+			.references(() => entries.id, { onDelete: 'cascade' }),
+		userId: text('user_id')
+			.notNull()
+			.references(() => users.id, { onDelete: 'cascade' }),
+		type: text('type').notNull(),
+		createdAt: ts('created_at').notNull()
+	},
+	(t) => [primaryKey({ columns: [t.entryId, t.userId] })]
+);
+
+export const comments = sqliteTable(
+	'comments',
+	{
+		id: text('id').primaryKey(),
+		entryId: text('entry_id')
+			.notNull()
+			.references(() => entries.id, { onDelete: 'cascade' }),
+		userId: text('user_id')
+			.notNull()
+			.references(() => users.id, { onDelete: 'cascade' }),
+		text: text('text').notNull(),
+		createdAt: ts('created_at').notNull()
+	},
+	(t) => [uniqueIndex('comments_entry_user').on(t.entryId, t.userId)]
+);
+
+export const notificationChannels = sqliteTable('notification_channels', {
+	id: text('id').primaryKey(),
+	userId: text('user_id')
+		.notNull()
+		.references(() => users.id, { onDelete: 'cascade' }),
+	type: text('type', { enum: ['ntfy', 'gotify', 'email', 'webhook', 'webpush'] }).notNull(),
+	config: text('config', { mode: 'json' }).notNull(),
+	enabled: integer('enabled', { mode: 'boolean' }).notNull().default(true),
+	createdAt: ts('created_at').notNull()
+});
+
+export const reminderLog = sqliteTable(
+	'reminder_log',
+	{
+		userId: text('user_id')
+			.notNull()
+			.references(() => users.id, { onDelete: 'cascade' }),
+		groupId: text('group_id')
+			.notNull()
+			.references(() => groups.id, { onDelete: 'cascade' }),
+		year: integer('year').notNull(),
+		month: integer('month').notNull(),
+		sentAt: ts('sent_at').notNull()
+	},
+	(t) => [primaryKey({ columns: [t.userId, t.groupId, t.year, t.month] })]
+);
+
+export const adminLog = sqliteTable('admin_log', {
+	id: text('id').primaryKey(),
+	adminId: text('admin_id').references(() => users.id, { onDelete: 'set null' }),
+	action: text('action').notNull(),
+	groupId: text('group_id'),
+	targetUserId: text('target_user_id'),
+	year: integer('year'),
+	month: integer('month'),
+	reason: text('reason').notNull().default(''),
+	trashPath: text('trash_path'),
+	createdAt: ts('created_at').notNull()
+});

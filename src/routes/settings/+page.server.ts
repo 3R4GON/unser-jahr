@@ -1,0 +1,125 @@
+import { fail } from '@sveltejs/kit';
+import { and, asc, eq } from 'drizzle-orm';
+import { db, schema } from '$lib/server/db';
+import { hashPassword, newId, validatePassword, verifyPassword } from '$lib/server/auth';
+import { config } from '$lib/server/config';
+import {
+	MAX_CHANNELS,
+	SendError,
+	describeChannel,
+	parseChannel,
+	sendTo,
+	vapidKeys,
+	type ChannelConfig
+} from '$lib/server/notify';
+import { str } from '$lib/server/forms';
+import { ACCENTS } from '$lib/months';
+import { recordAttempt, tooManyAttempts } from '$lib/server/ratelimit';
+import type { Actions, PageServerLoad } from './$types';
+
+export const load: PageServerLoad = ({ locals }) => {
+	const channels = db
+		.select()
+		.from(schema.notificationChannels)
+		.where(eq(schema.notificationChannels.userId, locals.user!.id))
+		.orderBy(asc(schema.notificationChannels.createdAt))
+		.all()
+		.map((c) => ({
+			id: c.id,
+			type: c.type,
+			enabled: c.enabled,
+			summary: describeChannel(c.type, c.config as ChannelConfig),
+			// nur zum Wiedererkennen des eigenen Geräts – das Push-Endpoint ist kein Geheimnis gegenüber dem eigenen Account
+			endpoint: c.type === 'webpush' ? (c.config as { endpoint: string }).endpoint : null
+		}));
+	return {
+		channels,
+		smtpEnabled: Boolean(config.smtp.host),
+		vapidPublicKey: vapidKeys().publicKey,
+		reminder: { daysBefore: config.reminders.daysBefore, hour: config.reminders.hour }
+	};
+};
+
+function ownChannel(id: string, userId: string) {
+	return db
+		.select()
+		.from(schema.notificationChannels)
+		.where(and(eq(schema.notificationChannels.id, id), eq(schema.notificationChannels.userId, userId)))
+		.get();
+}
+
+export const actions: Actions = {
+	addChannel: async ({ request, locals }) => {
+		const fd = await request.formData();
+		const type = str(fd, 'type', 20);
+		const fields = Object.fromEntries(['server', 'topic', 'token', 'to', 'url', 'secret'].map((k) => [k, str(fd, k, 2000)]));
+		const count = db.select().from(schema.notificationChannels).where(eq(schema.notificationChannels.userId, locals.user!.id)).all().length;
+		if (count >= MAX_CHANNELS) return fail(400, { channelError: `Höchstens ${MAX_CHANNELS} Kanäle.`, type });
+		const parsed = parseChannel(type, fields);
+		if ('error' in parsed) return fail(400, { channelError: parsed.error, type, fields: { ...fields, token: '', secret: '' } });
+		db.insert(schema.notificationChannels)
+			.values({ id: newId(), userId: locals.user!.id, type: type as 'ntfy', config: parsed.config, enabled: true, createdAt: new Date() })
+			.run();
+		return { channelAdded: true };
+	},
+	toggleChannel: async ({ request, locals }) => {
+		const c = ownChannel(str(await request.formData(), 'id', 64), locals.user!.id);
+		if (!c) return fail(404, { channelError: 'Kanal nicht gefunden.' });
+		db.update(schema.notificationChannels).set({ enabled: !c.enabled }).where(eq(schema.notificationChannels.id, c.id)).run();
+		return { channelToggled: true };
+	},
+	deleteChannel: async ({ request, locals }) => {
+		const c = ownChannel(str(await request.formData(), 'id', 64), locals.user!.id);
+		if (!c) return fail(404, { channelError: 'Kanal nicht gefunden.' });
+		db.delete(schema.notificationChannels).where(eq(schema.notificationChannels.id, c.id)).run();
+		return { channelDeleted: true };
+	},
+	testChannel: async ({ request, locals }) => {
+		const c = ownChannel(str(await request.formData(), 'id', 64), locals.user!.id);
+		if (!c) return fail(404, { channelError: 'Kanal nicht gefunden.' });
+		const key = `notifytest:${locals.user!.id}`;
+		if (tooManyAttempts(key, 10)) return fail(429, { testResult: { id: c.id, ok: false, message: 'Zu viele Tests – bitte kurz warten.' } });
+		recordAttempt(key);
+		try {
+			await sendTo(c.type, c.config as ChannelConfig, {
+				title: 'Unser Jahr: Test',
+				body: 'Wenn du das liest, kommen Erinnerungen bei dir an.',
+				url: config.publicOrigin ? `${config.publicOrigin}/settings` : undefined,
+				tag: 'test'
+			});
+			return { testResult: { id: c.id, ok: true, message: 'Gesendet – kam es an?' } };
+		} catch (e) {
+			const message = e instanceof SendError ? e.message : 'Unbekannter Fehler.';
+			if (e instanceof SendError && e.gone) db.delete(schema.notificationChannels).where(eq(schema.notificationChannels.id, c.id)).run();
+			return fail(400, { testResult: { id: c.id, ok: false, message } });
+		}
+	},
+	profile: async ({ request, locals }) => {
+		const fd = await request.formData();
+		const name = str(fd, 'name', 60);
+		const accent = str(fd, 'accent', 10);
+		if (!name) return fail(400, { profileError: 'Bitte einen Namen angeben.' });
+		const valid = ACCENTS.some((a) => a.value === accent);
+		db.update(schema.users)
+			.set({ name, ...(valid ? { accent } : {}) })
+			.where(eq(schema.users.id, locals.user!.id))
+			.run();
+		return { profileSaved: true };
+	},
+	password: async ({ request, locals }) => {
+		const fd = await request.formData();
+		const current = str(fd, 'current', 200);
+		const next = str(fd, 'next', 200);
+		const u = db.select().from(schema.users).where(eq(schema.users.id, locals.user!.id)).get()!;
+		const key = `pwchange:${u.id}`;
+		if (tooManyAttempts(key, 8)) return fail(429, { pwError: 'Zu viele Versuche. Bitte später erneut probieren.' });
+		if (u.passwordHash && !(await verifyPassword(current, u.passwordHash))) {
+			recordAttempt(key);
+			return fail(400, { pwError: 'Das aktuelle Passwort stimmt nicht.' });
+		}
+		const err = validatePassword(next);
+		if (err) return fail(400, { pwError: err });
+		db.update(schema.users).set({ passwordHash: await hashPassword(next) }).where(eq(schema.users.id, u.id)).run();
+		return { pwSaved: true };
+	}
+};

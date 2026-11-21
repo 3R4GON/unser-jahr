@@ -1,0 +1,378 @@
+// Browser-Tests für Usability und Barrierefreiheit (axe-core, Tastatur, Layout, Touch-Ziele, Overlay).
+//
+//   npm run build && CHROME_PATH=/usr/bin/google-chrome node tests/ui.mjs
+//
+// Braucht ein installiertes Chrome/Chromium (CHROME_PATH), lädt keinen Browser herunter.
+import fs from 'node:fs';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { chromium } from 'playwright-core';
+import sharp from 'sharp';
+import { startServer, Client, makeRunner, assert, eq, period, root } from './harness.mjs';
+
+const require = createRequire(import.meta.url);
+const axeSource = fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
+const CHROME = process.env.CHROME_PATH ?? ['/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find((p) => fs.existsSync(p));
+if (!CHROME) {
+	console.log('Kein Chrome gefunden – CHROME_PATH setzen. UI-Tests übersprungen.');
+	process.exit(0);
+}
+
+const { Y, M, prev } = period;
+const prev2 = prev.m === 1 ? { y: prev.y - 1, m: 12 } : { y: prev.y, m: prev.m - 1 };
+const srv = await startServer({ MAX_UPLOAD_MB: '2' });
+const { base } = srv;
+const t = makeRunner();
+
+// ---------- Testdaten über HTTP anlegen ----------
+const jpg = await sharp({ create: { width: 900, height: 1200, channels: 3, background: '#3d4f7a' } }).jpeg().toBuffer();
+const jpg2 = await sharp({ create: { width: 1200, height: 800, channels: 3, background: '#b4532a' } }).jpeg().toBuffer();
+const heic = fs.readFileSync(path.join(root, 'tests/fixtures/sample.heic'));
+const form = (main, type, name, extras = [], title = '', note = '') => {
+	const fd = new FormData();
+	fd.append('main', new Blob([main], { type }), name);
+	for (const x of extras) fd.append('extras', new Blob([x], { type: 'image/jpeg' }), 'x.jpg');
+	fd.append('title', title);
+	fd.append('note', note);
+	return fd;
+};
+const admin = new Client(base);
+await admin.post('/setup', { name: 'Chris', email: 'chris@example.com', password: 'geheimgeheim1', group: 'Wir zwei' });
+const gid = srv.one('select id from groups').id;
+await admin.action(`/g/${gid}/settings?/invite`, { uses: '1' });
+const token = srv.one('select token from invites').token;
+const partner = new Client(base);
+await partner.post(`/invite/${token}?/register`, { name: 'Sam', email: 'sam@example.com', password: 'geheimgeheim2' });
+await admin.action(`/g/${gid}/${prev.y}/${prev.m}?/upload`, form(jpg, 'image/jpeg', 'a.jpg', [jpg2, jpg], 'Herbstspaziergang', 'Erster Schnee am See'));
+await partner.action(`/g/${gid}/${prev.y}/${prev.m}?/upload`, form(heic, 'image/heic', 'IMG.HEIC', [], 'Mein Monat'));
+await partner.action(`/g/${gid}/${Y}/${M}?/upload`, form(jpg2, 'image/jpeg', 'b.jpg', [], 'Schon da'));
+// Reaktion, Kommentar und ein Kanal, damit auch diese Bereiche geprüft werden
+const samEntry = srv.one("select e.id from entries e join users u on u.id=e.user_id where u.email='sam@example.com' and e.year=? and e.month=?", prev.y, prev.m).id;
+await admin.action(`/g/${gid}/${prev.y}/${prev.m}?/react`, { entryId: samEntry, type: 'heart' });
+await admin.action(`/g/${gid}/${prev.y}/${prev.m}?/comment`, { entryId: samEntry, text: 'Wunderschön!' });
+await admin.action('/settings?/addChannel', { type: 'ntfy', server: 'https://ntfy.example', topic: 'jahr-chris' });
+await admin.action(`/g/${gid}/settings?/invite`, { uses: '1' });
+const freshToken = srv.one('select token from invites where uses=0').token;
+
+const browser = await chromium.launch({ executablePath: CHROME, args: ['--no-sandbox'] });
+async function ctx(client, viewport = { width: 1440, height: 900 }, extra = {}) {
+	const c = await browser.newContext({ viewport, bypassCSP: true, ...extra });
+	if (client?.cookies.has('uj_session'))
+		await c.addCookies([{ name: 'uj_session', value: client.cookies.get('uj_session'), url: base }]);
+	const page = await c.newPage();
+	page.consoleErrors = [];
+	page.on('console', (m) => m.type() === 'error' && page.consoleErrors.push(m.text()));
+	page.on('pageerror', (e) => page.consoleErrors.push(String(e)));
+	return page;
+}
+async function axe(page, label) {
+	await page.addScriptTag({ content: axeSource });
+	const res = await page.evaluate(async () => {
+		// eslint-disable-next-line no-undef
+		const r = await axe.run(document, { resultTypes: ['violations'] });
+		return r.violations.map((v) => ({ id: v.id, impact: v.impact, help: v.help, nodes: v.nodes.slice(0, 3).map((n) => n.target.join(' ')) }));
+	});
+	const serious = res.filter((v) => v.impact === 'serious' || v.impact === 'critical');
+	for (const v of res.filter((v) => !serious.includes(v))) t.warn(`${label}: [${v.impact}] ${v.id} – ${v.help} (${v.nodes.join(', ')})`);
+	assert(serious.length === 0, serious.map((v) => `[${v.impact}] ${v.id}: ${v.help}\n  ${v.nodes.join('\n  ')}`).join('\n'));
+}
+const go = async (page, url) => {
+	await page.goto(base + url);
+	await page.waitForLoadState('networkidle');
+};
+
+const pages = {
+	jahr: `/g/${gid}/${Y}`,
+	monatAufgedeckt: `/g/${gid}/${prev.y}/${prev.m}`,
+	monatUpload: `/g/${gid}/${Y}/${M}`,
+	monatLeer: `/g/${gid}/${prev2.y}/${prev2.m}`,
+	gruppe: `/g/${gid}/settings`,
+	konto: '/settings',
+	gruppen: '/groups'
+};
+
+try {
+	console.log('\nBarrierefreiheit (axe-core, nur serious/critical schlagen fehl)');
+	{
+		const p = await ctx(null);
+		await t.test('Login-Seite', async () => (await go(p, '/login'), await axe(p, 'Login')));
+		await t.test('Einladungsseite', async () => (await go(p, `/invite/${freshToken}`), await axe(p, 'Einladung')));
+		await t.test('ungültige Einladung', async () => (await go(p, '/invite/gibtsnicht'), await axe(p, 'Einladung ungültig')));
+		await p.context().close();
+	}
+	for (const [vpName, vp] of [
+		['Desktop', { width: 1440, height: 900 }],
+		['Handy', { width: 390, height: 844 }]
+	]) {
+		const p = await ctx(admin, vp);
+		for (const [name, url] of Object.entries(pages)) await t.test(`${vpName}: ${name}`, async () => (await go(p, url), await axe(p, `${vpName} ${name}`)));
+		await t.test(`${vpName}: 404-Seite`, async () => (await go(p, `/g/${gid}/${Y}/13`), await axe(p, `${vpName} 404`)));
+		await p.context().close();
+	}
+	{
+		const p = await ctx(admin);
+		await t.test('Desktop: Overlay offen', async () => {
+			await go(p, `/g/${gid}/${prev.y}`);
+			await p.click(`a[href="/g/${gid}/${prev.y}/${prev.m}"]`);
+			await p.waitForSelector('dialog.overlay[open]');
+			await axe(p, 'Overlay');
+		});
+		await t.test('Desktop: Lightbox offen', async () => {
+			await p.click('dialog.overlay .as-button >> nth=0');
+			await p.waitForSelector('dialog.lightbox[open]');
+			await axe(p, 'Lightbox');
+		});
+		await p.context().close();
+	}
+
+	console.log('\nLayout: kein horizontales Scrollen');
+	for (const width of [320, 390, 768, 1024, 1440]) {
+		const p = await ctx(admin, { width, height: 900 });
+		await t.test(`${width}px`, async () => {
+			const bad = [];
+			for (const [name, url] of Object.entries(pages)) {
+				await go(p, url);
+				const sw = await p.evaluate(() => document.documentElement.scrollWidth);
+				if (sw > width + 1) bad.push(`${name}: ${sw}px`);
+			}
+			assert(bad.length === 0, bad.join(', '));
+		});
+		await p.context().close();
+	}
+
+	console.log('\nTouch-Ziele (Handy, ≥ 24 px Pflicht laut WCAG 2.2 AA, < 44 px als Hinweis)');
+	{
+		const p = await ctx(admin, { width: 390, height: 844 }, { hasTouch: true, isMobile: true });
+		for (const [name, url] of Object.entries(pages)) {
+			await t.test(name, async () => {
+				await go(p, url);
+				const small = await p.evaluate(() => {
+					const out = [];
+					for (const el of document.querySelectorAll('a[href], button, input:not([type=hidden]), select, textarea, summary, label:has(> input.sr-only)')) {
+						if (el.classList.contains('sr-only') || el.closest('[hidden]')) continue;
+						const r = el.getBoundingClientRect();
+						if (r.width === 0 || r.height === 0) continue;
+						const style = getComputedStyle(el);
+						if (style.visibility === 'hidden' || style.display === 'none') continue;
+						// Links mitten im Fließtext sind ausgenommen (WCAG-Ausnahme „inline“)
+						if (el.tagName === 'A' && style.display === 'inline' && el.parentElement?.tagName === 'P') continue;
+						const label = (el.getAttribute('aria-label') || el.textContent || el.getAttribute('name') || el.tagName).trim().slice(0, 30);
+						out.push({ label, w: Math.round(r.width), h: Math.round(r.height) });
+					}
+					return out.filter((x) => x.w < 44 || x.h < 44);
+				});
+				const fail = small.filter((x) => x.w < 24 || x.h < 24);
+				for (const s of small.filter((x) => !fail.includes(x))) t.warn(`Touch-Ziel < 44 px auf ${name}: „${s.label}“ ${s.w}×${s.h}`);
+				assert(fail.length === 0, fail.map((s) => `„${s.label}“ ${s.w}×${s.h}`).join(', '));
+			});
+		}
+		await p.context().close();
+	}
+
+	console.log('\nTastatur & Fokus');
+	await t.test('Login nur mit Tastatur', async () => {
+		const p = await ctx(null);
+		await go(p, '/login');
+		await p.keyboard.press('Tab');
+		const first = await p.evaluate(() => document.activeElement?.getAttribute('name'));
+		eq(first, 'email', 'erstes fokussiertes Element');
+		await p.keyboard.type('chris@example.com');
+		await p.keyboard.press('Tab');
+		await p.keyboard.type('geheimgeheim1');
+		await p.keyboard.press('Enter');
+		await p.waitForURL(/\/g\//);
+		await p.context().close();
+	});
+
+	await t.test('Fokus ist auf Buttons/Links sichtbar', async () => {
+		const p = await ctx(admin);
+		await go(p, pages.jahr);
+		const invisible = [];
+		for (let i = 0; i < 25; i++) {
+			await p.keyboard.press('Tab');
+			const info = await p.evaluate(() => {
+				const el = document.activeElement;
+				if (!el || el === document.body) return null;
+				const s = getComputedStyle(el);
+				const visible = (s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) > 0) || s.boxShadow !== 'none';
+				return { visible, label: (el.getAttribute('aria-label') || el.textContent || el.tagName).trim().slice(0, 30) };
+			});
+			if (info && !info.visible) invisible.push(info.label);
+		}
+		assert(invisible.length === 0, `ohne sichtbaren Fokus: ${[...new Set(invisible)].join(', ')}`);
+		await p.context().close();
+	});
+
+	await t.test('Upload-Feld per Tastatur erreichbar', async () => {
+		const p = await ctx(admin);
+		await go(p, pages.monatUpload);
+		let reached = false;
+		for (let i = 0; i < 30 && !reached; i++) {
+			await p.keyboard.press('Tab');
+			reached = await p.evaluate(() => document.activeElement?.getAttribute('name') === 'main');
+		}
+		assert(reached, 'Hauptbild-Auswahl nicht per Tab erreichbar');
+		const outline = await p.evaluate(() => getComputedStyle(document.querySelector('label.picker')).outlineStyle);
+		assert(outline !== 'none', 'Picker zeigt keinen Fokus');
+		await p.context().close();
+	});
+
+	await t.test('Overlay: Fokus wandert hinein und nach Esc zurück zur Kachel', async () => {
+		const p = await ctx(admin);
+		await go(p, `/g/${gid}/${prev.y}`);
+		const sel = `a[href="/g/${gid}/${prev.y}/${prev.m}"]`;
+		await p.focus(sel);
+		await p.keyboard.press('Enter');
+		await p.waitForSelector('dialog.overlay[open]');
+		const inside = await p.evaluate(() => !!document.activeElement?.closest('dialog.overlay'));
+		assert(inside, 'Fokus nicht im Overlay');
+		await p.keyboard.press('Escape');
+		await p.waitForSelector('dialog.overlay', { state: 'detached' });
+		const back = await p.evaluate((s) => document.activeElement === document.querySelector(s), sel);
+		assert(back, `Fokus nach Schließen auf: ${await p.evaluate(() => document.activeElement?.outerHTML.slice(0, 80))}`);
+		await p.context().close();
+	});
+
+	await t.test('Reaktion im Overlay per Tastatur: Zustand wechselt, Fokus bleibt, Overlay bleibt offen', async () => {
+		const p = await ctx(admin);
+		await go(p, `/g/${gid}/${prev.y}`);
+		await p.click(`a[href="/g/${gid}/${prev.y}/${prev.m}"]`);
+		await p.waitForSelector('dialog.overlay[open]');
+		const btn = p.locator('dialog.overlay button.reaction', { hasText: '😮' });
+		await btn.focus();
+		await p.keyboard.press('Enter');
+		await p.waitForFunction(() => document.querySelector('dialog.overlay button.reaction[aria-pressed="true"]')?.textContent?.includes('😮'));
+		eq(await p.locator('dialog.overlay[open]').count(), 1, 'Overlay geschlossen');
+		const focused = await p.evaluate(() => document.activeElement?.closest('dialog.overlay') !== null);
+		assert(focused, `Fokus verloren: ${await p.evaluate(() => document.activeElement?.outerHTML.slice(0, 80))}`);
+		await p.context().close();
+	});
+
+	await t.test('Kommentar im Overlay: erscheint sofort, Eingabe wird geleert', async () => {
+		const p = await ctx(admin);
+		await go(p, `/g/${gid}/${prev.y}`);
+		await p.click(`a[href="/g/${gid}/${prev.y}/${prev.m}"]`);
+		await p.waitForSelector('dialog.overlay[open]');
+		const input = p.locator('dialog.overlay form.comment-form input[name=text]').nth(1);
+		await input.fill('Neuer Kommentar');
+		await input.press('Enter');
+		await p.waitForSelector('dialog.overlay .c-text:has-text("Neuer Kommentar")');
+		eq(await input.inputValue(), '', 'Eingabe nicht geleert');
+		await p.context().close();
+	});
+
+	await t.test('Push einschalten ohne erreichbaren Push-Dienst → verständliche Meldung statt Absturz', async () => {
+		const p = await ctx(admin, { width: 1440, height: 900 }, { permissions: ['notifications'] });
+		await go(p, '/settings');
+		const btn = p.getByRole('button', { name: /Push auf diesem Gerät einschalten/ });
+		if (!(await btn.count())) return t.warn('Push-Button nicht sichtbar (Browser ohne Push-Unterstützung)');
+		await btn.click();
+		await p.waitForSelector('text=/Push konnte nicht aktiviert werden|ausschalten/', { timeout: 20000 });
+		eq(p.consoleErrors.filter((e) => !/push|subscribe|AbortError|registration/i.test(e)).length, 0, p.consoleErrors.join('\n'));
+		await p.context().close();
+	});
+
+	console.log('\nBedienung');
+	await t.test('jede Seite hat einen eigenen, sprechenden Titel', async () => {
+		const p = await ctx(admin);
+		const titles = {};
+		for (const [name, url] of Object.entries(pages)) {
+			await go(p, url);
+			titles[name] = await p.title();
+		}
+		const values = Object.values(titles);
+		assert(new Set(values).size === values.length, JSON.stringify(titles));
+		assert(values.every((v) => v.length > 5 && v !== 'Unser Jahr'), JSON.stringify(titles));
+		await p.context().close();
+	});
+
+	await t.test('zu große Datei wird sofort im Browser gemeldet (ohne Upload)', async () => {
+		const p = await ctx(admin);
+		await go(p, pages.monatUpload);
+		const big = Buffer.alloc(3 * 1024 * 1024, 1);
+		let posted = false;
+		p.on('request', (r) => r.method() === 'POST' && (posted = true));
+		await p.setInputFiles('input[name=main]', { name: 'gross.jpg', mimeType: 'image/jpeg', buffer: big });
+		const msg = await p.locator('[role=alert]').first().textContent({ timeout: 2000 }).catch(() => '');
+		assert(/zu groß|MB/.test(msg ?? ''), `keine sofortige Meldung (gefunden: „${msg}“)`);
+		const disabled = await p.locator('form.upload button[type=submit]').isDisabled();
+		assert(disabled, 'Absenden-Button nicht gesperrt');
+		assert(!posted, 'Upload wurde trotzdem gesendet');
+		await p.context().close();
+	});
+
+	await t.test('Upload: Button während des Hochladens gesperrt, Eingaben bleiben bei Fehler erhalten', async () => {
+		const p = await ctx(admin);
+		await go(p, pages.monatUpload);
+		await p.setInputFiles('input[name=main]', { name: 'kaputt.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('kein bild') });
+		await p.fill('input[name=title]', 'Mein Titel');
+		await p.fill('textarea[name=note]', 'Meine Notiz');
+		await p.route('**/*', async (route) => {
+			if (route.request().method() === 'POST') await new Promise((r) => setTimeout(r, 600));
+			await route.continue();
+		});
+		const btn = p.locator('form.upload button[type=submit]');
+		await btn.click();
+		await p.waitForTimeout(150);
+		assert(await btn.isDisabled(), 'Button während Upload nicht gesperrt');
+		await p.waitForSelector('[role=alert]');
+		eq(await p.inputValue('input[name=title]'), 'Mein Titel', 'Titel');
+		eq(await p.inputValue('textarea[name=note]'), 'Meine Notiz', 'Notiz');
+		await p.context().close();
+	});
+
+	await t.test('HEIC-Auswahl zeigt Dateinamen statt kaputter Vorschau', async () => {
+		const p = await ctx(admin);
+		await go(p, pages.monatUpload);
+		await p.setInputFiles('input[name=main]', { name: 'IMG_1234.HEIC', mimeType: 'image/heic', buffer: heic });
+		await p.waitForSelector('text=IMG_1234.HEIC');
+		eq(await p.locator('.picker-frame img').count(), 0, 'img-Vorschau');
+		await p.context().close();
+	});
+
+	await t.test('Animationen respektieren „Bewegung reduzieren“', async () => {
+		const p = await ctx(admin, { width: 1440, height: 900 }, { reducedMotion: 'reduce' });
+		await go(p, pages.jahr);
+		const d = await p.evaluate(() => getComputedStyle(document.querySelector('.tile')).transitionDuration);
+		assert(d.split(',').every((x) => parseFloat(x) === 0), `transition-duration: ${d}`);
+		await p.context().close();
+	});
+
+	await t.test('verständliche Fehlermeldungen: falsches Passwort wird als Alert angesagt', async () => {
+		const p = await ctx(null);
+		await go(p, '/login');
+		await p.fill('input[name=email]', 'chris@example.com');
+		await p.fill('input[name=password]', 'falschfalsch');
+		await p.click('button[type=submit]');
+		const txt = await p.locator('[role=alert]').textContent();
+		assert(/stimmt nicht/.test(txt), txt);
+		await p.context().close();
+	});
+
+	await t.test('Leerer Monat: klarer Hinweis, was zu tun ist', async () => {
+		const p = await ctx(admin);
+		await go(p, pages.monatLeer);
+		assert(await p.getByText(/Dein Bild für/).count(), 'keine Upload-Aufforderung');
+		await p.context().close();
+	});
+
+	await t.test('Wartender Monat: Hinweis in der Jahresansicht', async () => {
+		const p = await ctx(admin);
+		await go(p, pages.jahr);
+		assert(await p.getByText(/wartet auf dich/).count(), 'kein Hinweis auf Partner-Upload');
+		await p.context().close();
+	});
+
+	await t.test('keine Konsolenfehler auf allen Seiten', async () => {
+		const p = await ctx(admin);
+		for (const url of Object.values(pages)) await go(p, url);
+		assert(p.consoleErrors.length === 0, p.consoleErrors.join('\n'));
+		await p.context().close();
+	});
+} finally {
+	await browser.close();
+	const failed = t.summary();
+	if (failed) console.log('\n--- Server-Log ---\n' + srv.log.slice(-2000));
+	srv.stop();
+	process.exitCode = failed ? 1 : 0;
+}

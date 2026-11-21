@@ -1,0 +1,347 @@
+<script lang="ts">
+	import { onMount } from 'svelte';
+	import { enhance } from '$app/forms';
+	import { invalidateAll } from '$app/navigation';
+	import Icon from '$lib/Icon.svelte';
+	import { ACCENTS } from '$lib/months';
+	let { data, form } = $props();
+	const user = $derived(data.user!);
+	const f = $derived(form as Record<string, any> | null);
+
+	const TYPE_LABEL: Record<string, string> = {
+		ntfy: 'ntfy',
+		gotify: 'Gotify',
+		email: 'E-Mail',
+		webhook: 'Webhook',
+		webpush: 'Push im Browser'
+	};
+	let newType = $state('ntfy');
+	$effect(() => {
+		if (f?.type) newType = f.type;
+	});
+
+	// ---------- Web Push für dieses Gerät ----------
+	let pushState = $state<'unsupported' | 'insecure' | 'denied' | 'off' | 'on' | 'busy'>('busy');
+	let pushError = $state('');
+	let currentEndpoint = $state<string | null>(null);
+
+	function b64ToUint8(b64: string) {
+		const pad = '='.repeat((4 - (b64.length % 4)) % 4);
+		const raw = atob((b64 + pad).replace(/-/g, '+').replace(/_/g, '/'));
+		return Uint8Array.from(raw, (c) => c.charCodeAt(0));
+	}
+	function deviceName() {
+		const ua = navigator.userAgent;
+		const os = /iPhone|iPad/.test(ua) ? 'iOS' : /Android/.test(ua) ? 'Android' : /Mac/.test(ua) ? 'macOS' : /Windows/.test(ua) ? 'Windows' : /Linux/.test(ua) ? 'Linux' : 'Gerät';
+		const br = /Edg\//.test(ua) ? 'Edge' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : 'Browser';
+		return `${br} auf ${os}`;
+	}
+	async function registration() {
+		return (await navigator.serviceWorker.getRegistration()) ?? (await navigator.serviceWorker.ready);
+	}
+	onMount(async () => {
+		if (!window.isSecureContext) return void (pushState = 'insecure');
+		if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) return void (pushState = 'unsupported');
+		if (Notification.permission === 'denied') return void (pushState = 'denied');
+		const sub = await (await registration())?.pushManager.getSubscription();
+		currentEndpoint = sub?.endpoint ?? null;
+		pushState = sub && data.channels.some((c) => c.endpoint === sub.endpoint) ? 'on' : 'off';
+	});
+	async function api(method: 'POST' | 'DELETE', body: unknown) {
+		const res = await fetch('/api/push', { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+		if (!res.ok) throw new Error((await res.json().catch(() => null))?.message ?? `HTTP ${res.status}`);
+	}
+	async function enablePush() {
+		pushError = '';
+		pushState = 'busy';
+		try {
+			const perm = await Notification.requestPermission();
+			if (perm !== 'granted') return void (pushState = perm === 'denied' ? 'denied' : 'off');
+			const reg = await registration();
+			const sub =
+				(await reg.pushManager.getSubscription()) ??
+				(await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToUint8(data.vapidPublicKey) }));
+			await api('POST', { ...sub.toJSON(), device: deviceName() });
+			currentEndpoint = sub.endpoint;
+			pushState = 'on';
+			await invalidateAll();
+		} catch (e) {
+			pushError = `Push konnte nicht aktiviert werden (${e instanceof Error ? e.message : e}).`;
+			pushState = 'off';
+		}
+	}
+	async function disablePush() {
+		pushError = '';
+		pushState = 'busy';
+		try {
+			const sub = await (await registration()).pushManager.getSubscription();
+			if (sub) {
+				await api('DELETE', { endpoint: sub.endpoint });
+				await sub.unsubscribe();
+			}
+			currentEndpoint = null;
+			pushState = 'off';
+			await invalidateAll();
+		} catch (e) {
+			pushError = `Fehler beim Deaktivieren (${e instanceof Error ? e.message : e}).`;
+			pushState = 'on';
+		}
+	}
+</script>
+
+<svelte:head><title>Konto · Unser Jahr</title></svelte:head>
+
+<div class="page">
+	<h1>Konto</h1>
+
+	<form method="POST" action="?/profile" use:enhance class="card stack">
+		<h2>Profil</h2>
+		{#if form?.profileError}<p class="error" role="alert">{form.profileError}</p>{/if}
+		{#if form?.profileSaved}<p class="success">Gespeichert.</p>{/if}
+		<label class="field">Name<input name="name" value={user.name} maxlength="60" required /></label>
+		<fieldset class="accents">
+			<legend class="field">Akzentfarbe</legend>
+			<div class="swatches">
+				{#each ACCENTS as a (a.value)}
+					<label class="swatch">
+						<input type="radio" name="accent" value={a.value} checked={user.accent === a.value} />
+						<span class="chip" style:background={a.value} aria-hidden="true"></span>
+						{a.label}
+					</label>
+				{/each}
+			</div>
+		</fieldset>
+		<button class="btn primary" type="submit">Speichern</button>
+	</form>
+
+	<form method="POST" action="?/password" use:enhance class="card stack">
+		<h2>{user.hasPassword ? 'Passwort ändern' : 'Passwort festlegen'}</h2>
+		{#if !user.hasPassword}<p class="muted">Du meldest dich per SSO an. Ein Passwort ist optional.</p>{/if}
+		{#if form?.pwError}<p class="error" role="alert">{form.pwError}</p>{/if}
+		{#if form?.pwSaved}<p class="success">Passwort gespeichert.</p>{/if}
+		{#if user.hasPassword}
+			<label class="field">Aktuelles Passwort<input name="current" type="password" autocomplete="current-password" required /></label>
+		{/if}
+		<label class="field">Neues Passwort (mind. 10 Zeichen)<input name="next" type="password" autocomplete="new-password" minlength="10" required /></label>
+		<button class="btn" type="submit">Speichern</button>
+	</form>
+
+	<section class="card stack" aria-labelledby="reminders-h">
+		<h2 id="reminders-h">Erinnerungen</h2>
+		<p class="muted">
+			Fehlt dein Bild, erinnern wir dich {data.reminder.daysBefore} Tage vor Monatsende (ab {data.reminder.hour} Uhr) – einmal pro Gruppe und Monat, über alle aktiven Kanäle.
+		</p>
+		{#if f?.channelError}<p class="error" role="alert">{f.channelError}</p>{/if}
+
+		{#if data.channels.length}
+			<ul class="channels">
+				{#each data.channels as c (c.id)}
+					<li class:off={!c.enabled}>
+						<div class="ch-info">
+							<strong>{TYPE_LABEL[c.type] ?? c.type}{#if c.endpoint && c.endpoint === currentEndpoint}{' '}<span class="badge">dieses Gerät</span>{/if}</strong>
+							<span class="muted small">{c.summary}{c.enabled ? '' : ' · pausiert'}</span>
+							{#if f?.testResult?.id === c.id}
+								<span class={f.testResult.ok ? 'ok small' : 'bad small'} role="status">{f.testResult.message}</span>
+							{/if}
+						</div>
+						<div class="ch-actions">
+							<form method="POST" action="?/testChannel" use:enhance>
+								<input type="hidden" name="id" value={c.id} />
+								<button class="btn" type="submit" disabled={!c.enabled}>Test</button>
+							</form>
+							<form method="POST" action="?/toggleChannel" use:enhance>
+								<input type="hidden" name="id" value={c.id} />
+								<button class="btn" type="submit">{c.enabled ? 'Pausieren' : 'Aktivieren'}</button>
+							</form>
+							<form method="POST" action="?/deleteChannel" use:enhance>
+								<input type="hidden" name="id" value={c.id} />
+								<button class="btn icon-btn danger" type="submit" aria-label={`${TYPE_LABEL[c.type]} ${c.summary} entfernen`}><Icon name="trash" size={18} /></button>
+							</form>
+						</div>
+					</li>
+				{/each}
+			</ul>
+		{:else}
+			<p class="muted">Noch kein Kanal eingerichtet – ohne Kanal bekommst du keine Erinnerungen.</p>
+		{/if}
+
+		<div class="push">
+			<h3>Push auf diesem Gerät</h3>
+			{#if pushState === 'insecure'}
+				<p class="muted small">Push funktioniert nur über HTTPS.</p>
+			{:else if pushState === 'unsupported'}
+				<p class="muted small">Dieser Browser unterstützt keine Push-Benachrichtigungen. Auf dem iPhone geht das erst, wenn die Seite zum Home-Bildschirm hinzugefügt wurde.</p>
+			{:else if pushState === 'denied'}
+				<p class="muted small">Benachrichtigungen sind für diese Seite im Browser blockiert. Erlaube sie in den Website-Einstellungen und lade die Seite neu.</p>
+			{:else if pushState === 'on'}
+				<button class="btn" type="button" onclick={disablePush}>Push auf diesem Gerät ausschalten</button>
+			{:else}
+				<button class="btn primary" type="button" onclick={enablePush} disabled={pushState === 'busy'}>Push auf diesem Gerät einschalten</button>
+			{/if}
+			{#if pushError}<p class="error" role="alert">{pushError}</p>{/if}
+		</div>
+
+		<form method="POST" action="?/addChannel" use:enhance class="stack add">
+			<h3>Kanal hinzufügen</h3>
+			<label class="field">Art
+				<select name="type" bind:value={newType}>
+					<option value="ntfy">ntfy</option>
+					<option value="gotify">Gotify</option>
+					{#if data.smtpEnabled}<option value="email">E-Mail</option>{/if}
+					<option value="webhook">Webhook (z. B. Home Assistant)</option>
+				</select>
+			</label>
+			{#if newType === 'ntfy'}
+				<label class="field">Server<input name="server" type="url" placeholder="https://ntfy.sh" value={f?.fields?.server ?? ''} /></label>
+				<label class="field">Topic<input name="topic" required pattern="[A-Za-z0-9_\-]{'{'}1,64{'}'}" placeholder="unser-jahr-chris" value={f?.fields?.topic ?? ''} /></label>
+				<label class="field">Access-Token (optional)<input name="token" type="password" autocomplete="off" /></label>
+			{:else if newType === 'gotify'}
+				<label class="field">Server<input name="server" type="url" required placeholder="https://gotify.home.lan" value={f?.fields?.server ?? ''} /></label>
+				<label class="field">App-Token<input name="token" type="password" required autocomplete="off" /></label>
+			{:else if newType === 'email'}
+				<label class="field">E-Mail-Adresse<input name="to" type="email" required value={f?.fields?.to ?? user.email ?? ''} /></label>
+			{:else}
+				<label class="field">Webhook-URL<input name="url" type="url" required placeholder="https://ha.home.lan/api/webhook/unser-jahr" value={f?.fields?.url ?? ''} /></label>
+				<label class="field">Secret für Signatur (optional)<input name="secret" type="password" autocomplete="off" /></label>
+				<p class="muted small">Gesendet wird JSON mit <code>title</code>, <code>message</code>, <code>url</code>. Mit Secret steht eine HMAC-SHA256-Signatur im Header <code>X-UnserJahr-Signature</code>.</p>
+			{/if}
+			<button class="btn primary" type="submit">Hinzufügen</button>
+		</form>
+	</section>
+
+	<form method="POST" action="/logout">
+		<button class="btn block" type="submit">Abmelden</button>
+	</form>
+</div>
+
+<style>
+	.page {
+		max-width: 640px;
+		margin: 0 auto;
+		padding: 32px 20px;
+		display: flex;
+		flex-direction: column;
+		gap: 20px;
+	}
+	h1 {
+		font-size: 32px;
+	}
+	h2 {
+		font-size: 18px;
+	}
+	p {
+		margin: 0;
+	}
+	h3 {
+		font-size: 16px;
+		margin: 0;
+	}
+	.small {
+		font-size: 13px;
+	}
+	.channels {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 10px;
+	}
+	.channels li {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 10px 12px;
+		padding: 12px;
+		border: 1px solid var(--line);
+		border-radius: 10px;
+	}
+	.channels li.off .ch-info {
+		opacity: 0.7;
+	}
+	.ch-info {
+		flex: 1 1 200px;
+		display: flex;
+		flex-direction: column;
+		min-width: 0;
+		overflow-wrap: anywhere;
+	}
+	.ch-actions {
+		display: flex;
+		gap: 6px;
+		flex-wrap: wrap;
+	}
+	.badge {
+		font-size: 12px;
+		font-weight: 700;
+		padding: 2px 8px;
+		border-radius: 10px;
+		background: var(--bg);
+		color: var(--accent-text);
+	}
+	.ok {
+		color: #23493c;
+	}
+	.bad {
+		color: #7d2a1c;
+	}
+	.push,
+	.add {
+		border-top: 1px solid var(--line);
+		padding-top: 16px;
+		display: flex;
+		flex-direction: column;
+		gap: 10px;
+		align-items: flex-start;
+	}
+	.add {
+		align-items: stretch;
+	}
+	.accents {
+		border: 0;
+		margin: 0;
+		padding: 0;
+	}
+	.accents legend {
+		margin-bottom: 8px;
+	}
+	.swatches {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 10px;
+	}
+	.swatch {
+		position: relative;
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		min-height: 44px;
+		padding: 0 14px 0 10px;
+		border: 1px solid var(--line-strong);
+		border-radius: 22px;
+		cursor: pointer;
+		font-size: 15px;
+	}
+	.swatch:has(input:checked) {
+		border-color: var(--ink);
+		font-weight: 700;
+	}
+	.swatch input {
+		position: absolute;
+		inset: -1px;
+		width: calc(100% + 2px);
+		height: calc(100% + 2px);
+		margin: 0;
+		opacity: 0;
+		cursor: pointer;
+	}
+	.swatch:has(input:focus-visible) {
+		outline: 3px solid var(--accent);
+		outline-offset: 2px;
+	}
+	.chip {
+		width: 22px;
+		height: 22px;
+		border-radius: 50%;
+	}
+</style>

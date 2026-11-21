@@ -1,0 +1,48 @@
+services:
+  unser-jahr:
+    build: .
+    image: unser-jahr:latest
+    container_name: unser-jahr
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./data:/data            # enthält db/app.sqlite und photos/ – das ins Backup aufnehmen
+                                # vorher: mkdir -p data && sudo chown 1000:1000 data
+    environment:
+      # Öffentliche Adresse, unter der die App erreichbar ist (hinter Nginx Proxy Manager).
+      # Pflicht, damit Formulare (CSRF-Schutz) und Einladungslinks stimmen.
+      ORIGIN: "https://jahr.example.lan"
+      TZ: "Europe/Berlin"
+      # Echte Client-IP hinter dem Proxy (für das Login-Rate-Limit)
+      ADDRESS_HEADER: "X-Forwarded-For"
+      XFF_DEPTH: "1"
+
+      # --- Login per OIDC (z. B. Authentik) – optional ---
+      # Redirect-URI im Provider: <ORIGIN>/auth/oidc/callback
+      # OIDC_ISSUER: "https://auth.example.lan/application/o/unser-jahr/"
+      # OIDC_CLIENT_ID: "unser-jahr"
+      # OIDC_CLIENT_SECRET: "…"
+      # OIDC_BUTTON_LABEL: "Mit Authentik anmelden"
+      # OIDC_AUTO_REGISTER: "false"   # true = jeder im IdP darf sich ohne Einladung registrieren
+      # OIDC_ALLOW_HTTP: "false"      # nur falls der IdP ohne HTTPS läuft
+      # ALLOW_LOCAL_LOGIN: "true"     # false = nur noch SSO
+
+      # --- Erinnerungen ---
+      # REMINDER_DAYS_BEFORE: "7"     # so viele Tage vor Monatsende erinnern
+      # REMINDER_HOUR: "18"           # frühestens ab dieser Uhrzeit (am ersten Erinnerungstag)
+      # E-Mail (optional – ohne SMTP_HOST gibt es den Kanal „E-Mail“ nicht)
+      # SMTP_HOST: "mail.example.lan"
+      # SMTP_PORT: "587"
+      # SMTP_SECURE: "false"          # true bei Port 465
+      # SMTP_USER: "…"
+      # SMTP_PASS: "…"
+      # SMTP_FROM: "Unser Jahr <jahr@example.lan>"
+      # Web Push: Schlüssel werden automatisch erzeugt und in data/db/vapid.json abgelegt
+      # VAPID_SUBJECT: "mailto:du@example.lan"
+      # NOTIFY_ALLOWED_HOSTS: "ntfy.home.lan,gotify.home.lan,ha.home.lan"   # optional: nur diese Ziele erlauben
+
+      # --- Sonstiges ---
+      # MAX_UPLOAD_MB: "60"           # pro Bild
+      # INVITE_VALID_DAYS: "7"
+      # TRASH_RETENTION_DAYS: "30"
