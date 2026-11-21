@@ -4,6 +4,7 @@
 	import { refreshAll } from '$app/navigation';
 	import Icon from '#lib/Icon.svelte';
 	import { ACCENTS } from '#lib/months.ts';
+	import { install, isIos, promptInstall } from '#lib/install.svelte.ts';
 	let { data, form } = $props();
 	const user = $derived(data.user!);
 	const f = $derived(form as Record<string, any> | null);
@@ -207,6 +208,20 @@
 			{/if}
 			<button class="btn primary" type="submit">Hinzufügen</button>
 		</form>
+	</section>
+
+	<section class="card stack" aria-labelledby="app-h">
+		<h2 id="app-h">Als App nutzen</h2>
+		{#if install.installed}
+			<p class="muted">Läuft bereits als App auf diesem Gerät.</p>
+		{:else if install.available}
+			<p class="muted">Installiere Unser Jahr auf diesem Gerät – mit eigenem Symbol und ohne Browserleiste.</p>
+			<button class="btn primary" type="button" onclick={promptInstall}><Icon name="install" size={18} />App installieren</button>
+		{:else if isIos()}
+			<p class="muted">Tippe in Safari auf <strong>Teilen</strong> und dann auf <strong>Zum Home-Bildschirm</strong>. Danach funktionieren auch Push-Benachrichtigungen.</p>
+		{:else}
+			<p class="muted">Im Browsermenü findest du „App installieren“ bzw. „Zum Startbildschirm hinzufügen“. Das geht nur über HTTPS.</p>
+		{/if}
 	</section>
 
 	<form method="POST" action="/logout">

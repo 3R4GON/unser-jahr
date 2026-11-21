@@ -70,6 +70,12 @@
 			<a class="btn icon-btn" href={`/g/${data.group.id}/${data.year + 1}`} aria-label="Nächstes Jahr"><Icon name="right" /></a>
 		</div>
 		<p class="hand group-name">{data.group.name}</p>
+		{#if data.tiles.some((t) => t.state === 'complete' || t.state === 'mine')}
+			<div class="year-actions">
+				<a class="btn" href={`/g/${data.group.id}/${data.year}/rueckblick`}><Icon name="play" size={18} />Rückblick abspielen</a>
+				<a class="btn" href={`/g/${data.group.id}/${data.year}/pdf`} download data-sveltekit-reload><Icon name="download" size={18} />PDF</a>
+			</div>
+		{/if}
 	</header>
 
 	{#if banner && data.current}
@@ -151,6 +157,13 @@
 		font-size: 44px;
 		letter-spacing: -1px;
 		margin: 0 8px;
+	}
+	.year-actions {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: center;
+		gap: 8px;
+		margin-top: 10px;
 	}
 	.group-name {
 		margin: 0;

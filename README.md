@@ -2,7 +2,7 @@
 
 Self-hosted Jahresrückblick für Pärchen und Freundesgruppen: Jede:r lädt pro Monat ein Bild hoch (plus bis zu 3 Extras). Die Bilder der anderen werden erst sichtbar, wenn man selbst für den Monat hochgeladen hat.
 
-**Stand: Meilenstein 3.** Login (lokal + OIDC), Gruppen, Einladungen, Upload inkl. HEIC, Jahres- und Monatsansicht, Detail-Overlay am Desktop, Lightbox, Reaktionen und Kommentare, Erinnerungen über ntfy, Gotify, E-Mail, Webhook und Web Push.
+**Stand: Meilenstein 4.** Login (lokal + OIDC), Gruppen, Einladungen, Upload inkl. HEIC, Jahres- und Monatsansicht, Detail-Overlay am Desktop, Lightbox, Reaktionen und Kommentare, Erinnerungen über ntfy, Gotify, E-Mail, Webhook und Web Push, Jahresrückblick als Story und PDF, installierbar als App (PWA).
 
 ## Schnellstart (Docker)
 
@@ -79,6 +79,24 @@ Für ein konsistentes DB-Backup: `sqlite3 data/db/app.sqlite ".backup app-backup
 - **Bilder:** Ein Klick öffnet die Lightbox mit allen Bildern des Monats. Blättern geht mit `←` und `→` oder per Wischen, das Original lässt sich dort herunterladen.
 - **Handy:** Monate öffnen sich als eigene Seite.
 
+## Jahresrückblick: Story & PDF
+
+In der Jahresübersicht gibt es zwei Knöpfe, sobald du mindestens einen Monat aufgedeckt hast:
+
+- **Rückblick abspielen:** Vollbild-Story wie bei Instagram. Intro, ein Bild pro Monat mit allen Polaroids, Notizen und Reaktionen, dann ein Abschluss. Sie läuft automatisch weiter (7 s pro Monat). Bedienung: Tippen rechts/links oder `→`/`←`, Gedrückthalten oder `Leertaste` pausiert, `Esc` schließt. Bei „Bewegung reduzieren“ startet sie pausiert.
+- **PDF:** A4-Album mit Deckblatt (Collage) und einer Seite pro Monat mit Polaroids, Notizen, Extras, Reaktionen und Kommentaren. Die Schriften sind eingebettet; Emojis entfallen im PDF, weil die Schriften sie nicht enthalten.
+
+Beides folgt der Aufdecken-Regel: Monate, für die dein eigenes Bild fehlt, sind nicht enthalten, nur ihre Anzahl wird genannt. Jede Person bekommt also ihren eigenen Rückblick.
+
+## Als App installieren (PWA)
+
+Über HTTPS lässt sich Unser Jahr wie eine App installieren:
+
+- **Android/Chrome/Edge:** „App installieren“ unter **Konto → Als App nutzen** oder im Browsermenü
+- **iPhone/iPad:** In Safari **Teilen → Zum Home-Bildschirm**. Erst danach funktionieren dort auch Push-Benachrichtigungen.
+
+Ohne Verbindung (z. B. unterwegs ohne VPN) zeigt die App eine Offline-Seite statt eines Browserfehlers. Gecacht werden nur Programmdateien, Schriften und Icons, keine Fotos oder anderen privaten Inhalte.
+
 ## Reaktionen & Kommentare
 
 Unter jedem aufgedeckten Bild der anderen gibt es fünf Reaktionen (❤️ 🥹 😂 😮 👍, eine pro Person) und ein Feld für einen kurzen Kommentar (max. 280 Zeichen, einer pro Person und Bild, änderbar). Auf das eigene Bild kann man antworten, aber nicht reagieren. Eigene Kommentare lassen sich löschen, Admins können jeden Kommentar in ihrer Gruppe entfernen (wird protokolliert). Auch hier gilt die Aufdecken-Regel: Wer für den Monat noch nichts hochgeladen hat, sieht weder Reaktionen noch Kommentare.
@@ -106,14 +124,14 @@ Jeder Kanal hat einen **Test**-Button. Erinnert wird `REMINDER_DAYS_BEFORE` Tage
 - Uploads: Formaterkennung über die Datei-Signatur statt über den Dateinamen, Größen- und Pixel-Limit (100 MP) gegen Dekompressionsbomben, keine Dateireste bei Fehlern
 - Einladungen und Setup sind gegen gleichzeitige Requests abgesichert (Transaktionen)
 - Kein Open Redirect über `?next=`; Pfade mit `//` werden zusätzlich abgewiesen (SvelteKit-Advisory GHSA-pfhg-q3qv-9q6r ist in SvelteKit 3 behoben). Externe Weiterleitungen sind nur zum OIDC-Anbieter freigegeben
-- Reaktionen und Kommentare prüfen dieselbe Sichtbarkeitsregel wie die Bilder
+- Reaktionen, Kommentare, Story und PDF prüfen dieselbe Sichtbarkeitsregel wie die Bilder; PDF-Erzeugung ist auf 6 pro Minute und Person begrenzt
 - Benachrichtigungen: nur `http(s)`-Ziele ohne Zugangsdaten in der URL, 10 s Timeout, keine Weiterleitungen, Tokens und Secrets werden nie wieder angezeigt, Push-API mit eigener Origin-Prüfung
 - Varianten (thumb/large/blur) enthalten keine EXIF-/GPS-Daten. **Hinweis:** Das Original bleibt unverändert und ist für Gruppenmitglieder herunterladbar, inklusive eventueller GPS-Daten
 
 ## Tests
 
 ```bash
-npm test          # Build + tests/e2e.mjs (Sicherheit & Funktion) + tests/notify.mjs (Kanäle & Erinnerungen)
+npm test          # Build + tests/e2e.mjs (Sicherheit & Funktion) + tests/notify.mjs (Kanäle & Erinnerungen) + tests/review.mjs (Story, PDF, PWA)
 npm run test:ui   # Build + tests/ui.mjs (Barrierefreiheit & Bedienung im Browser, braucht Chrome/Chromium; Pfad über CHROME_PATH)
 ```
 
@@ -121,7 +139,8 @@ Alle Suites starten einen eigenen Server mit temporären Daten:
 
 - **e2e.mjs** (71 Tests): Zugriffsrechte zwischen Gruppen, Aufdecken-Regel inkl. Reaktionen/Kommentare, CSRF (Formular, multipart, text/plain, ohne Origin), Open Redirects, Host-Header, Rate-Limits, Timing, Session-Handling, Secure-Cookie hinter HTTPS, Upload-Validierung und Pixel-Bomben, parallele Uploads/Einladungen/Setups, Admin-Rechte, EXIF-Entfernung, XSS
 - **notify.mjs** (19 Tests): Kanal-Validierung, Versand an Mock-Server für ntfy/Gotify/Webhook (HMAC)/SMTP/Web Push (verschlüsselt, HTTPS), IDOR auf fremde Kanäle, Push-API-Absicherung, Erinnerungs-Zeitfenster, keine Doppelversände
-- **ui.mjs** (49 Tests): axe-core auf allen Seiten (Desktop + Handy, Overlay, Lightbox), kein horizontales Scrollen von 320 bis 1440 px, Touch-Ziele, reine Tastaturbedienung, Fokus-Rückgabe nach dem Overlay, Größenprüfung vor dem Upload, „Bewegung reduzieren“, Konsolenfehler
+- **review.mjs** (16 Tests): Story und PDF zeigen nur aufgedeckte Monate (PDF-Text per `pdftotext` geprüft), Zugriffsschutz, fehlende Bildvarianten, sichere Dateinamen, Rate-Limit, volles Jahr in < 15 s, Manifest/Icons/Offline-Seite, Service Worker cacht keine Fotos
+- **ui.mjs** (56 Tests): axe-core auf allen Seiten (Desktop + Handy, Overlay, Lightbox, Story), kein horizontales Scrollen von 320 bis 1440 px, Touch-Ziele, reine Tastaturbedienung, Fokus-Rückgabe nach dem Overlay, Größenprüfung vor dem Upload, „Bewegung reduzieren“, Story-Steuerung (Tastatur, Tippen, Autoplay), Installierbarkeit laut Chrome, Offline-Seite über den Service Worker, Konsolenfehler
 
 ## Entwicklung
 
@@ -138,4 +157,4 @@ Stack: SvelteKit 3 (adapter-node 6, Vite 8), Svelte 5, TypeScript 6, SQLite (bet
 
 - **M2:** ✅ Detail-Overlay am Desktop, Tastatur-Navigation, Lightbox
 - **M3:** ✅ Reaktionen und Kommentare, Erinnerungen 7 Tage vor Monatsende (ntfy, Gotify, E-Mail, Webhook, Web Push)
-- **M4:** Jahresend-Story, PDF-Export, PWA
+- **M4:** ✅ Jahresend-Story, PDF-Export, PWA

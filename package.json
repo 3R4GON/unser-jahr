@@ -8,7 +8,7 @@
     "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
     "db:generate": "drizzle-kit generate",
     "start": "node build",
-    "test": "npm run build && node tests/e2e.mjs && node tests/notify.mjs",
+    "test": "npm run build && node tests/e2e.mjs && node tests/notify.mjs && node tests/review.mjs",
     "test:ui": "npm run build && node tests/ui.mjs"
   },
   "license": "MIT",
@@ -19,6 +19,7 @@
     "@types/better-sqlite3": "^9.6.0",
     "@types/node": "^26.6.6",
     "@types/nodemailer": "^8.0.2",
+    "@types/pdfkit": "^0.17.7",
     "@types/web-push": "^3.6.4",
     "axe-core": "^4.14.1",
     "drizzle-kit": "^0.31.11",
@@ -38,6 +39,7 @@
     "heic-convert": "^2.1.0",
     "nodemailer": "^10.6.0",
     "openid-client": "^6.9.0",
+    "pdfkit": "^0.21.0",
     "sharp": "^0.35.5",
     "web-push": "^4.0.0"
   },

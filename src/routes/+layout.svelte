@@ -1,9 +1,12 @@
 <script lang="ts">
 	import '../app.css';
 	import { page } from '$app/state';
+	import { onMount } from 'svelte';
 	import Icon from '#lib/Icon.svelte';
+	import { initInstall } from '#lib/install.svelte.ts';
 
 	let { data, children } = $props();
+	onMount(initInstall);
 
 	const gid = $derived(page.params.gid ?? data.groups[0]?.id);
 	const group = $derived(data.groups.find((g) => g.id === gid));
@@ -21,6 +24,9 @@
 				]
 	);
 	const isActive = (m: RegExp) => m.test(page.url.pathname);
+	// Vollbild-Ansichten ohne Navigation
+	const immersive = $derived(!!page.route.id?.endsWith('/rueckblick'));
+	const chrome = $derived(!!data.user && !immersive);
 </script>
 
 <svelte:head>
@@ -28,7 +34,7 @@
 </svelte:head>
 
 <div class="app" style:--accent={data.user?.accent ?? '#B4532A'}>
-	{#if data.user}
+	{#if chrome}
 		<aside class="sidebar">
 			<div class="brand">
 				<span class="brand-name">Unser Jahr</span>
@@ -56,11 +62,11 @@
 		</aside>
 	{/if}
 
-	<main class:with-nav={!!data.user}>
+	<main class:with-nav={chrome}>
 		{@render children()}
 	</main>
 
-	{#if data.user}
+	{#if chrome}
 		<nav aria-label="Hauptnavigation" class="bottom-nav">
 			{#each nav as item (item.href)}
 				<a href={item.href} class:active={isActive(item.match)} aria-current={isActive(item.match) ? 'page' : undefined}>

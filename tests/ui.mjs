@@ -272,6 +272,94 @@ try {
 		await p.context().close();
 	});
 
+
+	console.log('\nRückblick-Story');
+	const storyUrl = `/g/${gid}/${prev.y}/rueckblick`;
+	await t.test('Story: keine axe-Verstöße auf Intro, Monat und Abschluss', async () => {
+		const p = await ctx(admin, { width: 1440, height: 900 }, { reducedMotion: 'reduce' });
+		await go(p, storyUrl);
+		await axe(p, 'Story Intro');
+		await p.keyboard.press('ArrowRight');
+		await p.waitForSelector('.story h2.month');
+		await axe(p, 'Story Monat');
+		await p.keyboard.press('End');
+		for (let i = 0; i < 14; i++) await p.keyboard.press('ArrowRight');
+		await p.waitForSelector('text=Als PDF herunterladen');
+		await axe(p, 'Story Ende');
+		await p.context().close();
+	});
+	await t.test('Story: Tastatur (← → Leertaste Esc) und Ansage für Screenreader', async () => {
+		const p = await ctx(admin);
+		await go(p, storyUrl);
+		await p.keyboard.press(' ');
+		eq(await p.getAttribute('.top button.ctl', 'aria-pressed'), 'true', 'Leertaste pausiert');
+		await p.keyboard.press('ArrowRight');
+		await p.waitForSelector('.story h2.month');
+		const live = await p.locator('[aria-live="polite"]').textContent();
+		assert(/von/.test(live ?? ''), `Ansage: ${live}`);
+		await p.keyboard.press('ArrowLeft');
+		await p.waitForSelector('.story h1.year');
+		await p.keyboard.press('Escape');
+		await p.waitForURL(new RegExp(`/g/${gid}/${prev.y}$`));
+		await p.context().close();
+	});
+	await t.test('Story: Autoplay blättert weiter, „Bewegung reduzieren“ schaltet es ab', async () => {
+		const p = await ctx(admin);
+		await go(p, storyUrl);
+		await p.waitForSelector('.story h2.month', { timeout: 7000 });
+		await p.context().close();
+		const q = await ctx(admin, { width: 1440, height: 900 }, { reducedMotion: 'reduce' });
+		await go(q, storyUrl);
+		await q.waitForTimeout(5000);
+		eq(await q.locator('.story h2.month').count(), 0, 'trotz reduzierter Bewegung weitergeblättert');
+		eq(await q.getAttribute('.top button.ctl', 'aria-label'), 'Abspielen');
+		await q.context().close();
+	});
+	await t.test('Story am Handy: Tippen rechts = weiter, links = zurück, kein Überlauf', async () => {
+		const p = await ctx(admin, { width: 390, height: 844 }, { hasTouch: true, isMobile: true, reducedMotion: 'reduce' });
+		await go(p, storyUrl);
+		const box = await p.locator('.stage').boundingBox();
+		await p.mouse.click(box.x + box.width * 0.85, box.y + box.height / 2);
+		await p.waitForSelector('.story h2.month');
+		eq(await p.evaluate(() => document.documentElement.scrollWidth), 390, 'Breite');
+		await p.mouse.click(box.x + box.width * 0.1, box.y + box.height / 2);
+		await p.waitForSelector('.story h1.year');
+		await p.context().close();
+	});
+
+	console.log('\nPWA');
+	await t.test('Chrome meldet keine Installierbarkeits-Fehler', async () => {
+		const p = await ctx(admin);
+		await go(p, pages.jahr);
+		const cdp = await p.context().newCDPSession(p);
+		const { installabilityErrors } = await cdp.send('Page.getInstallabilityErrors');
+		// Playwright-Kontexte sind immer „inkognito“ – das ist eine Eigenschaft der Testumgebung, nicht der App
+		const real = installabilityErrors.filter((e) => e.errorId !== 'in-incognito');
+		assert(real.length === 0, JSON.stringify(real));
+		await p.context().close();
+	});
+	await t.test('Service Worker aktiv; offline erscheint die Offline-Seite statt eines Browserfehlers', async () => {
+		const p = await ctx(admin);
+		await go(p, pages.jahr);
+		await p.evaluate(() => navigator.serviceWorker.ready);
+		await p.reload();
+		await p.waitForLoadState('networkidle');
+		assert(await p.evaluate(() => !!navigator.serviceWorker.controller), 'Seite wird nicht vom Service Worker kontrolliert');
+		await p.context().setOffline(true);
+		await p.goto(base + pages.konto).catch(() => {});
+		await p.waitForSelector('text=Gerade keine Verbindung', { timeout: 5000 });
+		await p.context().setOffline(false);
+		await p.getByRole('link', { name: 'Erneut versuchen' }).click();
+		await p.waitForURL(/\/g\//);
+		await p.context().close();
+	});
+	await t.test('Konto: Abschnitt „Als App nutzen“ mit passendem Hinweis', async () => {
+		const p = await ctx(admin);
+		await go(p, pages.konto);
+		assert(await p.getByRole('heading', { name: 'Als App nutzen' }).count(), 'Abschnitt fehlt');
+		await p.context().close();
+	});
+
 	console.log('\nBedienung');
 	await t.test('jede Seite hat einen eigenen, sprechenden Titel', async () => {
 		const p = await ctx(admin);
