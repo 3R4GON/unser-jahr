@@ -46,3 +46,4 @@ services:
       # MAX_UPLOAD_MB: "60"           # pro Bild
       # INVITE_VALID_DAYS: "7"
       # TRASH_RETENTION_DAYS: "30"
+      # UPLOAD_NOTIFY_DELAY_SECONDS: "120"   # „… hat hochgeladen“ bündeln

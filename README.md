@@ -2,7 +2,7 @@
 
 Self-hosted Jahresrückblick für Pärchen und Freundesgruppen: Jede:r lädt pro Monat ein Bild hoch (plus bis zu 3 Extras). Die Bilder der anderen werden erst sichtbar, wenn man selbst für den Monat hochgeladen hat.
 
-**Stand: Meilenstein 4.** Login (lokal + OIDC), Gruppen, Einladungen, Upload inkl. HEIC, Jahres- und Monatsansicht, Detail-Overlay am Desktop, Lightbox, Reaktionen und Kommentare, Erinnerungen über ntfy, Gotify, E-Mail, Webhook und Web Push, Jahresrückblick als Story und PDF, installierbar als App (PWA).
+**Stand: Meilenstein 6.** Login (lokal + OIDC), Gruppen und Gruppenverwaltung, Papierkorb, Einladungen, Upload inkl. HEIC, Jahres- und Monatsansicht, Detail-Overlay am Desktop, Lightbox, Reaktionen und Kommentare, Erinnerungen über ntfy, Gotify, E-Mail, Webhook und Web Push, Jahresrückblick als Story und PDF, installierbar als App (PWA), Frage des Monats, Pärchen-Nachrichten und Home-Assistant-API.
 
 ## Schnellstart (Docker)
 
