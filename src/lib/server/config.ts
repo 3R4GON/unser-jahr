@@ -51,6 +51,14 @@ export const config = {
 		/** nur für Tests: feste „jetzt“-Zeit für den Erinnerungslauf */
 		testNow: env.UJ_TEST_NOW ?? ''
 	},
+	map: {
+		/** Kachel-Server, vom Container abgerufen und zwischengespeichert. „off“ = Karte ohne Hintergrund */
+		tileUrl: (env.MAP_TILE_URL ?? 'https://tile.openstreetmap.org/{z}/{x}/{y}.png').trim(),
+		attribution: env.MAP_ATTRIBUTION ?? '© OpenStreetMap-Mitwirkende',
+		cacheDir: path.join(dataDir, 'tiles'),
+		cacheMb: Number(env.MAP_TILE_CACHE_MB ?? 300),
+		maxZoom: 18
+	},
 	couples: {
 		/** Wartezeit, bevor „… hat hochgeladen“ verschickt wird (bündelt nachgetragene Monate) */
 		uploadDelaySeconds: Number(env.UPLOAD_NOTIFY_DELAY_SECONDS ?? 120)

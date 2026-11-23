@@ -4,6 +4,8 @@ import { building } from '$app/env';
 import { purgeExpiredSessions, readSession, userCount } from '#lib/server/auth.ts';
 import { purgeExpiredResets } from '#lib/server/password-reset.ts';
 import { purgeExpiredTrash } from '#lib/server/entries.ts';
+import { backfillGeo } from '#lib/server/geo-backfill.ts';
+import { purgeTileCache } from '#lib/server/tiles.ts';
 import { startReminderScheduler } from '#lib/server/reminders.ts';
 
 // /api/ha/ prüft selbst per Bearer-Token
@@ -18,8 +20,10 @@ if (!building) {
 			console.error('Session-Aufräumen fehlgeschlagen', e);
 		}
 		purgeExpiredTrash().catch((e) => console.error('Papierkorb-Aufräumen fehlgeschlagen', e));
+		purgeTileCache().catch((e) => console.error('Kachel-Cache aufräumen fehlgeschlagen', e));
 	};
 	housekeeping();
+	backfillGeo().catch((e) => console.error('Aufnahmeorte nachtragen fehlgeschlagen', e));
 	setInterval(housekeeping, 6 * 60 * 60 * 1000).unref();
 	startReminderScheduler();
 }

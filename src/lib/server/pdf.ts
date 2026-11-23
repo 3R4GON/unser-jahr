@@ -5,11 +5,13 @@ import sharp from 'sharp';
 import { absolutePath, derivedRel } from './photos';
 import { monthName } from '#lib/months.ts';
 import type { YearReview } from './review';
+import type { YearPlaces } from './year-map';
+import { drawPlacesLegend, drawPlacesMap } from './pdf-map';
 
 const require = createRequire(import.meta.url);
 const font = (pkg: string, file: string) => fs.readFileSync(require.resolve(`${pkg}/files/${file}`));
 let fonts: Record<'sans' | 'sansBold' | 'hand' | 'handBold', Buffer> | null = null;
-function loadFonts() {
+export function loadFonts() {
 	fonts ??= {
 		sans: font('@fontsource/dm-sans', 'dm-sans-latin-400-normal.woff'),
 		sansBold: font('@fontsource/dm-sans', 'dm-sans-latin-700-normal.woff'),
@@ -24,7 +26,7 @@ const A4 = { w: 595.28, h: 841.89 };
 const M = 48; // Rand
 
 /** Die eingebetteten Schriften enthalten nur lateinische Zeichen – Emojis u. Ä. würden als Kästchen erscheinen. */
-const clean = (s: string) => s.replace(/[^\u0000-ɏ‐-‧‰-›€\n]/gu, '').replace(/[ \t]+/g, ' ').trim();
+export const clean = (s: string) => s.replace(/[^\u0000-ɏ‐-‧‰-›€\n]/gu, '').replace(/[ \t]+/g, ' ').trim();
 
 async function jpeg(photoId: string, width: number) {
 	const file = absolutePath(derivedRel(photoId, width > 700 ? 'large' : 'thumb'));
@@ -38,7 +40,7 @@ async function jpeg(photoId: string, width: number) {
 const REACTION_WORDS: Record<string, string> = { '❤️': 'Herz', '🥹': 'gerührt', '😂': 'Lachen', '😮': 'Staunen', '👍': 'Daumen hoch' };
 
 /** Erzeugt das Jahres-PDF und liefert es als Buffer. */
-export async function renderYearPdf(r: YearReview): Promise<Buffer> {
+export async function renderYearPdf(r: YearReview, places?: YearPlaces): Promise<Buffer> {
 	const f = loadFonts();
 	const doc = new PDFDocument({
 		size: 'A4',
@@ -137,6 +139,33 @@ export async function renderYearPdf(r: YearReview): Promise<Buffer> {
 			{ width: A4.w - 2 * M, align: 'center', lineBreak: false }
 		);
 		doc.page.margins.bottom = M;
+	}
+
+	// ---------- Karte des Jahres ----------
+	if (places?.places.length) {
+		newPage();
+		const mapY = M + 60;
+		const mapH = 470;
+		const ok = await drawPlacesMap(doc, places.places, M, mapY, A4.w - 2 * M, mapH);
+		if (ok) {
+			doc.font('handBold').fontSize(44).fillColor(C.ink).text('Unsere Orte', M, M - 10, { lineBreak: false });
+			const st = places.stats;
+			doc.font('sans').fontSize(10).fillColor(C.muted);
+			doc.text(
+				[`${st.places} ${st.places === 1 ? 'Ort' : 'Orte'}`, `${st.months} ${st.months === 1 ? 'Monat' : 'Monate'}`, st.farthestKm ? `${st.farthestKm.toLocaleString('de-DE')} km weitester Abstand` : '']
+					.filter(Boolean)
+					.join(' · '),
+				M,
+				M + 40,
+				{ width: A4.w - 2 * M, lineBreak: false }
+			);
+			drawPlacesLegend(doc, places.places, M, mapY + mapH + 22, A4.w - 2 * M, A4.h - 60);
+		} else {
+			// keine Kacheln erreichbar → Seite wieder leer lassen ist unschön; stattdessen Hinweis
+			doc.font('handBold').fontSize(44).fillColor(C.ink).text('Unsere Orte', M, M - 10, { lineBreak: false });
+			doc.font('sans').fontSize(10).fillColor(C.muted).text('Die Karte konnte nicht geladen werden (Kachel-Server nicht erreichbar).', M, M + 40, { width: A4.w - 2 * M });
+			drawPlacesLegend(doc, places.places, M, M + 80, A4.w - 2 * M, A4.h - 60);
+		}
 	}
 
 	// ---------- Monatsseiten ----------

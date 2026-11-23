@@ -1,4 +1,4 @@
-import { sqliteTable, text, integer, primaryKey, uniqueIndex, index } from 'drizzle-orm/sqlite-core';
+import { real, sqliteTable, text, integer, primaryKey, uniqueIndex, index } from 'drizzle-orm/sqlite-core';
 
 const ts = (name: string) => integer(name, { mode: 'timestamp_ms' });
 
@@ -101,6 +101,11 @@ export const photos = sqliteTable(
 		width: integer('width').notNull(),
 		height: integer('height').notNull(),
 		takenAt: ts('taken_at'),
+		/** Aufnahmeort aus EXIF (WGS84), null = keiner im Bild */
+		lat: real('lat'),
+		lng: real('lng'),
+		/** Ort schon ausgelesen (für Nachtrag bei älteren Fotos) */
+		geoChecked: integer('geo_checked', { mode: 'boolean' }).notNull().default(false),
 		sha256: text('sha256').notNull(),
 		createdAt: ts('created_at').notNull()
 	},

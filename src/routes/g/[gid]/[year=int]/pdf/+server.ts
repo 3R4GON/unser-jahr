@@ -1,6 +1,7 @@
 import { error } from '@sveltejs/kit';
 import { requireGroup } from '#lib/server/access.ts';
 import { loadYearReview } from '#lib/server/review.ts';
+import { loadYearPlaces } from '#lib/server/year-map.ts';
 import { pdfFilename, renderYearPdf } from '#lib/server/pdf.ts';
 import { recordAttempt, tooManyAttempts } from '#lib/server/ratelimit.ts';
 import type { RequestHandler } from './$types';
@@ -18,7 +19,7 @@ export const GET: RequestHandler = async ({ params, locals }) => {
 	recordAttempt(key);
 
 	const review = loadYearReview(group, year, me);
-	const pdf = await renderYearPdf(review);
+	const pdf = await renderYearPdf(review, loadYearPlaces(group, year, me));
 	const name = pdfFilename(review);
 	return new Response(new Uint8Array(pdf), {
 		headers: {

@@ -8,6 +8,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { chromium } from 'playwright-core';
 import sharp from 'sharp';
+import { startTileMock } from './tile-mock.mjs';
 import { startServer, Client, makeRunner, assert, eq, period, root } from './harness.mjs';
 
 const require = createRequire(import.meta.url);
@@ -20,7 +21,8 @@ if (!CHROME) {
 
 const { Y, M, prev } = period;
 const prev2 = prev.m === 1 ? { y: prev.y - 1, m: 12 } : { y: prev.y, m: prev.m - 1 };
-const srv = await startServer({ MAX_UPLOAD_MB: '2' });
+const tileMock = await startTileMock();
+const srv = await startServer({ MAX_UPLOAD_MB: '2', MAP_TILE_URL: tileMock.url, UJ_DISABLE_SCHEDULER: '1' });
 const { base } = srv;
 const t = makeRunner();
 
@@ -57,6 +59,9 @@ await admin.action(`/g/${gid}/${prev2.y}/${prev2.m}?/remove`, { entryId: srv.one
 await admin.action(`/g/${gid}/${Y - 1}/${M}?/upload`, form(jpg2, 'image/jpeg', 'd.jpg', [], 'Vorjahr'));
 await admin.action(`/g/${gid}/settings?/invite`, { uses: '1' });
 const freshToken = srv.one('select token from invites where uses=0').token;
+// Aufnahmeorte für die Karte
+srv.exec('update photos set lat=53.55, lng=9.99');
+srv.exec("update photos set lat=52.52, lng=13.4 where kind='extra'");
 
 const browser = await chromium.launch({ executablePath: CHROME, args: ['--no-sandbox'] });
 async function ctx(client, viewport = { width: 1440, height: 900 }, extra = {}) {
@@ -92,7 +97,9 @@ const pages = {
 	monatLeer: `/g/${gid}/${prev2.y}/${prev2.m}`,
 	gruppe: `/g/${gid}/settings`,
 	konto: '/settings',
-	gruppen: '/groups'
+	gruppen: '/groups',
+	karte: `/g/${gid}/${prev.y}/karte`,
+	kalender: `/g/${gid}/${prev.y}/kalender`
 };
 
 try {
@@ -501,5 +508,6 @@ try {
 	const failed = t.summary();
 	if (failed) console.log('\n--- Server-Log ---\n' + srv.log.slice(-2000));
 	srv.stop();
+	tileMock.stop();
 	process.exitCode = failed ? 1 : 0;
 }

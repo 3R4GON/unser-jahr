@@ -2,7 +2,7 @@
 
 Self-hosted Jahresrückblick für Pärchen und Freundesgruppen: Jede:r lädt pro Monat ein Bild hoch (plus bis zu 3 Extras). Die Bilder der anderen werden erst sichtbar, wenn man selbst für den Monat hochgeladen hat.
 
-**Stand: Meilenstein 6.** Login (lokal + OIDC), Gruppen und Gruppenverwaltung, Papierkorb, Einladungen, Upload inkl. HEIC, Jahres- und Monatsansicht, Detail-Overlay am Desktop, Lightbox, Reaktionen und Kommentare, Erinnerungen über ntfy, Gotify, E-Mail, Webhook und Web Push, Jahresrückblick als Story und PDF, installierbar als App (PWA), Frage des Monats, Pärchen-Nachrichten und Home-Assistant-API.
+**Stand: Meilenstein 7.** Login (lokal + OIDC), Gruppen und Gruppenverwaltung, Papierkorb, Einladungen, Upload inkl. HEIC, Jahres- und Monatsansicht, Detail-Overlay am Desktop, Lightbox, Reaktionen und Kommentare, Erinnerungen über ntfy, Gotify, E-Mail, Webhook und Web Push, Jahresrückblick als Story und PDF, installierbar als App (PWA), Frage des Monats, Pärchen-Nachrichten, Home-Assistant-API, Karte des Jahres und Wandkalender.
 
 ## Schnellstart (Docker)
 
@@ -51,6 +51,9 @@ Neue SSO-User brauchen einen Einladungslink, außer `OIDC_AUTO_REGISTER=true`. B
 | `SMTP_HOST` / `SMTP_PORT` / `SMTP_SECURE` / `SMTP_USER` / `SMTP_PASS` / `SMTP_FROM` | – | E-Mail-Versand (ohne `SMTP_HOST` kein E-Mail-Kanal) |
 | `VAPID_SUBJECT` | `ORIGIN` | Absenderkennung für Web Push. Schlüssel werden automatisch erzeugt (`data/db/vapid.json`) oder über `VAPID_PUBLIC_KEY`/`VAPID_PRIVATE_KEY` gesetzt |
 | `NOTIFY_ALLOWED_HOSTS` | – | Optional: nur diese Hosts als Ziel für ntfy/Gotify/Webhook erlauben |
+| `MAP_TILE_URL` | `https://tile.openstreetmap.org/{z}/{x}/{y}.png` | Kachel-Server für die Karte (wird vom Container abgerufen und zwischengespeichert). `off` = Karte ohne Hintergrund |
+| `MAP_ATTRIBUTION` | `© OpenStreetMap-Mitwirkende` | Quellenangabe unter der Karte |
+| `MAP_TILE_CACHE_MB` | `300` | Größe des Kachel-Caches in `data/tiles` |
 | `ADDRESS_HEADER` / `XFF_DEPTH` | – | Echte Client-IP hinter dem Proxy (`X-Forwarded-For` / `1`), wichtig für das Login-Rate-Limit |
 
 ## Daten & Backup
@@ -121,6 +124,27 @@ Beides folgt der Aufdecken-Regel: Monate, für die dein eigenes Bild fehlt, sind
 
 Ohne Verbindung (z. B. unterwegs ohne VPN) zeigt die App eine Offline-Seite statt eines Browserfehlers. Gecacht werden nur Programmdateien, Schriften und Icons, keine Fotos oder anderen privaten Inhalte.
 
+## Karte des Jahres
+
+Unter **Jahr → Karte** zeigt eine Karte, wo eure Bilder entstanden sind – je Person in ihrer Akzentfarbe, mit gestrichelter Route durch das Jahr, Popup mit Vorschaubild und einer Liste nach Monaten.
+
+- Der Ort kommt aus den EXIF-Daten der Originale (JPEG und HEIC). Ältere Fotos werden beim ersten Start automatisch nachgetragen.
+- Aufdecken-Regel gilt: Orte anderer erscheinen erst, wenn du für den Monat selbst hochgeladen hast.
+- Kacheln holt der **Container** (nicht der Browser) über `/api/tiles/…` und speichert sie in `data/tiles`. Der Kachel-Server sieht also nur deinen Server, nicht eure Handys, und die CSP bleibt bei `'self'`. Neue Kacheln sind pro Person begrenzt (400 je 10 Minuten).
+- Der Container braucht dafür Internetzugang zum Kachel-Server. Ohne ihn – oder mit `MAP_TILE_URL=off` – zeigt die Karte die Punkte ohne Hintergrund.
+- Das Jahres-PDF enthält eine Seite „Unsere Orte“.
+
+## Wandkalender
+
+Unter **Jahr → Wandkalender** entsteht aus den Monatsbildern ein Kalender-PDF – standardmäßig für das Folgejahr („Januar 2027 zeigt euren Januar 2026“).
+
+- Formate: A4 oder A3, hoch oder quer
+- Bilder: beide nebeneinander, abwechselnd oder nur die eigenen; Druck aus den Originalen (HEIC: aus der 2000-px-Variante), ohne Metadaten
+- Feiertage bundesweit oder für ein Bundesland, Kalenderwochen, Wochenenden hervorgehoben
+- Besondere Tage als Freitext („14.02. Unser Jahrestag“), höchstens 30
+- Optional Rückseite mit der Karte und 3 mm Beschnitt mit Schnittmarken für Druckereien
+- Höchstens 3 Kalender pro Minute und Person, 2 gleichzeitig auf dem Server
+
 ## Reaktionen & Kommentare
 
 Unter jedem aufgedeckten Bild der anderen gibt es fünf Reaktionen (❤️ 🥹 😂 😮 👍, eine pro Person) und ein Feld für einen kurzen Kommentar (max. 280 Zeichen, einer pro Person und Bild, änderbar). Auf das eigene Bild kann man antworten, aber nicht reagieren. Eigene Kommentare lassen sich löschen, Admins können jeden Kommentar in ihrer Gruppe entfernen (wird protokolliert). Auch hier gilt die Aufdecken-Regel: Wer für den Monat noch nichts hochgeladen hat, sieht weder Reaktionen noch Kommentare.
@@ -180,11 +204,13 @@ Jeder Kanal hat einen **Test**-Button. Erinnert wird `REMINDER_DAYS_BEFORE` Tage
 - Varianten (thumb/large/blur) enthalten keine EXIF-Daten. Originale bleiben bewusst unverändert (inkl. Aufnahmeort) und sind nur für Gruppenmitglieder abrufbar
 - Passwort-Links: zufälliges Token, in der DB nur als SHA-256, einmalig, zeitlich begrenzt; Rate-Limit pro IP und Adresse. Admin-Links darf nur der Instanz-Admin erzeugen (sonst könnte ein Gruppen-Admin fremde Accounts übernehmen)
 - Verwaltungsaktionen (Rollen, Entfernen, Wiederherstellen, Passwort-Links) werden im Admin-Log protokolliert
+- Karte: Kachel-Proxy nur für Angemeldete, Koordinaten streng geprüft (keine Pfade, keine beliebigen Ziele), Upstream ohne Weiterleitungen, max. 1 MB und nur echte PNG/JPEG/WebP, Antwort mit `nosniff`. Popup-Texte werden als Text gesetzt, nie als HTML
+- Wandkalender: nur POST mit CSRF-Prüfung, Optionen nur aus festen Listen (eigene Eigenschaften, keine Prototyp-Namen), Dateiname nur aus `[A-Za-z0-9_-]`, eingebettete Bilder ohne Metadaten
 
 ## Tests
 
 ```bash
-npm test          # Build + tests/e2e.mjs (Sicherheit & Funktion) + tests/notify.mjs (Kanäle & Erinnerungen) + tests/review.mjs (Story, PDF, PWA) + tests/manage.mjs (Verwaltung) + tests/couples.mjs (Pärchen-Funktionen, Home Assistant)
+npm test          # Build + tests/e2e.mjs (Sicherheit & Funktion) + tests/notify.mjs (Kanäle & Erinnerungen) + tests/review.mjs (Story, PDF, PWA) + tests/manage.mjs (Verwaltung) + tests/couples.mjs (Pärchen-Funktionen, Home Assistant) + tests/pentest-map.mjs (Karte, Kacheln, Kalender)
 npm run test:ui   # Build + tests/ui.mjs (Barrierefreiheit & Bedienung im Browser, braucht Chrome/Chromium; Pfad über CHROME_PATH)
 ```
 
@@ -195,7 +221,8 @@ Alle Suites starten einen eigenen Server mit temporären Daten:
 - **review.mjs** (16 Tests): Story und PDF zeigen nur aufgedeckte Monate (PDF-Text per `pdftotext` geprüft), Zugriffsschutz, fehlende Bildvarianten, sichere Dateinamen, Rate-Limit, volles Jahr in < 15 s, Manifest/Icons/Offline-Seite, Service Worker cacht keine Fotos
 - **manage.mjs** (26 Tests): Rollen und Letzter-Admin-Schutz, Entfernen/Verlassen inkl. sofortigem Zugriffsverlust, Papierkorb (keine Inhalte sichtbar, Wiederherstellen mit Dateien, Reaktionen und Kommentaren, Konflikte, automatisches Aufräumen), Passwort-Reset per Mail (keine Enumeration, gehashtes Token, einmalig, Ablauf, Rate-Limit, Sitzungen beendet), Admin-Link nur für Instanz-Admin, Notfall-Skript, Account löschen (Dateien weg, Admin-Übergabe), „Vor einem Jahr“ nur wenn aufgedeckt, Gruppe löschen
 - **couples.mjs** (20 Tests): Monatsfrage (gleich für alle, gespeichert, abschaltbar, in der Erinnerung), „… hat hochgeladen“ an Webhook-Senke (ohne Inhalt, gebündelt, nicht nach Entfernen, abbestellbar), „Vor einem Jahr“ und Jahresrückblick-Nachricht mit fester Testzeit (Zeitfenster, keine Doppelten, Opt-out), Home-Assistant-API (401 ohne Token, kein Cookie-Zugriff, Token nur gehasht, keine Inhalte, nur eigene Gruppen, Widerruf, Limits)
-- **ui.mjs** (62 Tests): axe-core auf allen Seiten (Desktop + Handy, Overlay, Lightbox, Story), kein horizontales Scrollen von 320 bis 1440 px, Touch-Ziele, reine Tastaturbedienung, Fokus-Rückgabe nach dem Overlay, Größenprüfung vor dem Upload, „Bewegung reduzieren“, Story-Steuerung (Tastatur, Tippen, Autoplay), Installierbarkeit laut Chrome, Offline-Seite über den Service Worker, Gruppen-Einstellungen mit Papierkorb und Gefahrenzone, Passwort-Seiten, Konsolenfehler
+- **pentest-map.mjs** (23 Tests): Ort aus EXIF und Nachtrag, kein Ort in Vorschaubildern und PDF-Bildern, Aufdecken-Regel auf Karte, `__data.json`, Jahres-PDF und Kalender (verdecktes Bild per Farbe im PDF gesucht), Zugriff Fremder/Abgemeldeter, XSS über Titel im Karten-Popup, keine externen Requests im Browser; Kachel-Proxy: Auth, Pfad-/Zahlen-Manipulation, nur feste Upstream-URL, bösartiger Kachel-Server (HTML als PNG, 3 MB, Weiterleitung auf Metadaten-IP), Cache, Limits, abgeschaltete Karte; Kalender: nur POST, CSRF, Eingabeprüfung inkl. `__proto__`/`constructor`, Header-Injection im Dateinamen, Rate-Limit
+- **ui.mjs** (68 Tests): axe-core auf allen Seiten (Desktop + Handy, Overlay, Lightbox, Story), kein horizontales Scrollen von 320 bis 1440 px, Touch-Ziele, reine Tastaturbedienung, Fokus-Rückgabe nach dem Overlay, Größenprüfung vor dem Upload, „Bewegung reduzieren“, Story-Steuerung (Tastatur, Tippen, Autoplay), Installierbarkeit laut Chrome, Offline-Seite über den Service Worker, Gruppen-Einstellungen mit Papierkorb und Gefahrenzone, Passwort-Seiten, Karte und Wandkalender, Konsolenfehler
 
 ## Entwicklung
 
@@ -214,4 +241,5 @@ Stack: SvelteKit 3 (adapter-node 6, Vite 8), Svelte 5, TypeScript 6, SQLite (bet
 - **M3:** ✅ Reaktionen und Kommentare, Erinnerungen 7 Tage vor Monatsende (ntfy, Gotify, E-Mail, Webhook, Web Push)
 - **M4:** ✅ Jahresend-Story, PDF-Export, PWA
 - **M5:** ✅ Gruppen verwalten, Papierkorb, Passwort vergessen, Account löschen, „Vor einem Jahr“
+- **M7:** ✅ Karte des Jahres, Wandkalender, Pentests dazu
 - **M6:** ✅ Pärchen-Funktionen (Frage des Monats, „… hat hochgeladen“, Vor-einem-Jahr- und Jahresrückblick-Nachricht), Home-Assistant-API

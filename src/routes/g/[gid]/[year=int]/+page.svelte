@@ -74,6 +74,8 @@
 		{#if data.tiles.some((t) => t.state === 'complete' || t.state === 'mine')}
 			<div class="year-actions">
 				<a class="btn" href={`/g/${data.group.id}/${data.year}/rueckblick`}><Icon name="play" size={18} />Rückblick abspielen</a>
+				<a class="btn" href={`/g/${data.group.id}/${data.year}/karte`}><Icon name="map" size={18} />Karte</a>
+				<a class="btn" href={`/g/${data.group.id}/${data.year}/kalender`}><Icon name="calendar" size={18} />Wandkalender</a>
 				<a class="btn" href={`/g/${data.group.id}/${data.year}/pdf`} download data-sveltekit-reload><Icon name="download" size={18} />PDF</a>
 			</div>
 		{/if}

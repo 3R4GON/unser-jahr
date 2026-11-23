@@ -47,3 +47,8 @@ services:
       # INVITE_VALID_DAYS: "7"
       # TRASH_RETENTION_DAYS: "30"
       # UPLOAD_NOTIFY_DELAY_SECONDS: "120"   # „… hat hochgeladen“ bündeln
+
+      # --- Karte ---
+      # Kacheln holt der Container selbst (Internetzugang nötig) und speichert sie in data/tiles
+      # MAP_TILE_URL: "https://tile.openstreetmap.org/{z}/{x}/{y}.png"   # "off" = ohne Kartenhintergrund
+      # MAP_TILE_CACHE_MB: "300"

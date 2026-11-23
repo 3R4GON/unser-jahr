@@ -25,7 +25,7 @@ const ALLOWED_EXT: Record<string, string> = {
 export class PhotoError extends Error {}
 
 /** Obergrenze gegen Dekompressionsbomben (100 Megapixel ≈ 3× iPhone-48-MP-Foto) */
-const MAX_PIXELS = 100_000_000;
+export const MAX_PIXELS = 100_000_000;
 
 /** Liest die Bildgröße aus den 'ispe'-Boxen einer HEIF-Datei, ohne zu dekodieren. */
 function heifPixels(buf: Buffer) {
@@ -64,6 +64,9 @@ export type ProcessedPhoto = {
 	width: number;
 	height: number;
 	takenAt: Date | null;
+	lat: number | null;
+	lng: number | null;
+	geoChecked: boolean;
 	sha256: string;
 };
 
@@ -101,7 +104,7 @@ export async function storePhoto(
 	const width = (swap ? meta.height : meta.width) ?? 0;
 	const height = (swap ? meta.width : meta.height) ?? 0;
 
-	const takenAt = await readTakenAt(original);
+	const { takenAt, lat, lng } = await readExif(original);
 
 	const id = crypto.randomUUID();
 	const mm = String(target.month).padStart(2, '0');
@@ -129,21 +132,35 @@ export async function storePhoto(
 		width,
 		height,
 		takenAt,
+		lat,
+		lng,
+		geoChecked: true,
 		sha256: crypto.createHash('sha256').update(original).digest('hex')
 	};
 }
 
-const EXIF_FIELDS = ['DateTimeOriginal', 'CreateDate'];
-const asDate = (exif: Record<string, unknown> | undefined) => {
-	const d = exif?.DateTimeOriginal ?? exif?.CreateDate;
-	return d instanceof Date && !isNaN(d.getTime()) ? d : null;
-};
+const EXIF_OPTIONS = { tiff: true, exif: true, gps: true, ifd1: false, xmp: false, icc: false, iptc: false, jfif: false, ihdr: false };
+type ExifInfo = { takenAt: Date | null; lat: number | null; lng: number | null };
 
-/** Aufnahmedatum aus EXIF. Für HEIC-Varianten, die exifr nicht direkt liest, wird der TIFF-Block gesucht. */
-async function readTakenAt(buf: Buffer): Promise<Date | null> {
+function toInfo(exif: Record<string, unknown> | undefined): ExifInfo {
+	const d = exif?.DateTimeOriginal ?? exif?.CreateDate;
+	const takenAt = d instanceof Date && !isNaN(d.getTime()) ? d : null;
+	const lat = Number(exif?.latitude);
+	const lng = Number(exif?.longitude);
+	// 0/0 schreiben manche Kameras ohne GPS-Fix
+	const valid = Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && !(lat === 0 && lng === 0);
+	return { takenAt, lat: valid ? Math.round(lat * 1e6) / 1e6 : null, lng: valid ? Math.round(lng * 1e6) / 1e6 : null };
+}
+
+/** Aufnahmedatum und -ort aus EXIF. Für HEIC-Varianten, die exifr nicht direkt liest, wird der TIFF-Block gesucht. */
+export async function readExif(buf: Buffer): Promise<ExifInfo> {
+	let best: ExifInfo = { takenAt: null, lat: null, lng: null };
+	const merge = (i: ExifInfo) => {
+		best = { takenAt: best.takenAt ?? i.takenAt, lat: best.lat ?? i.lat, lng: best.lat === null ? i.lng : best.lng };
+		return best.takenAt !== null && best.lat !== null;
+	};
 	try {
-		const d = asDate(await exifr.parse(buf, EXIF_FIELDS));
-		if (d) return d;
+		if (merge(toInfo(await exifr.parse(buf, EXIF_OPTIONS)))) return best;
 	} catch {
 		/* weiter mit Fallback */
 	}
@@ -151,14 +168,13 @@ async function readTakenAt(buf: Buffer): Promise<Date | null> {
 		let i = buf.indexOf(magic);
 		for (let tries = 0; i >= 0 && tries < 5; tries++, i = buf.indexOf(magic, i + 1)) {
 			try {
-				const d = asDate(await exifr.parse(buf.subarray(i), EXIF_FIELDS));
-				if (d) return d;
+				if (merge(toInfo(await exifr.parse(buf.subarray(i), EXIF_OPTIONS)))) return best;
 			} catch {
 				/* nächster Treffer */
 			}
 		}
 	}
-	return null;
+	return best;
 }
 
 export async function removeFiles(photoId: string, originalPath: string) {

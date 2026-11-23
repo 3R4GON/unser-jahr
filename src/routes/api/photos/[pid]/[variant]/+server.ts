@@ -9,7 +9,7 @@ export const GET: RequestHandler = async ({ params, locals }) => {
 	const user = locals.user;
 	if (!user) error(401);
 	const variant = params.variant;
-	if (variant !== 'original' && !(variant in VARIANTS)) error(404);
+	if (variant !== 'original' && !Object.hasOwn(VARIANTS, variant)) error(404);
 
 	const row = photoWithEntry(params.pid);
 	if (!row || !membership(row.entry.groupId, user.id)) error(404);

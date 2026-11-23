@@ -93,6 +93,9 @@ export const actions: Actions = {
 							width: p.width,
 							height: p.height,
 							takenAt: p.takenAt,
+							lat: p.lat,
+							lng: p.lng,
+							geoChecked: p.geoChecked,
 							sha256: p.sha256,
 							createdAt: now
 						})
