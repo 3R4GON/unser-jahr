@@ -1,4 +1,5 @@
 import { renderHaPhoto, visiblePhoto } from '#lib/server/ha-photos.ts';
+import { cropForSize } from '#lib/server/crops.ts';
 import { haUser, noStore } from '#lib/server/ha-auth.ts';
 import { recordAttempt, tooManyAttempts } from '#lib/server/ratelimit.ts';
 import type { RequestHandler } from './$types';
@@ -8,7 +9,7 @@ const int = (v: string | null, def: number) => {
 	return /^\d{1,4}$/.test(v) ? Number(v) : NaN;
 };
 
-/** Ein Bild als Baseline-JPEG: ?w=480&h=480&fit=cover|contain&bg=000000 */
+/** Ein Bild als Baseline-JPEG: ?w=480&h=480&fit=cover|contain&bg=000000&crop=auto (eigenen Ausschnitt ignorieren) */
 export const GET: RequestHandler = async ({ request, url, params, getClientAddress }) => {
 	const auth = haUser(request, getClientAddress());
 	if ('response' in auth) return auth.response;
@@ -26,7 +27,9 @@ export const GET: RequestHandler = async ({ request, url, params, getClientAddre
 
 	const id = visiblePhoto(auth.user.id, params.id);
 	if (!id) return Response.json({ error: 'Bild nicht gefunden.' }, { status: 404, headers: noStore });
-	const jpg = await renderHaPhoto(id, w, h, fit, `#${bg}`);
+	// eigener Ausschnitt des Token-Besitzers für dieses Seitenverhältnis (nur beim Zuschneiden)
+	const crop = fit === 'cover' && url.searchParams.get('crop') !== 'auto' ? cropForSize(auth.user.id, id, w, h) : null;
+	const jpg = await renderHaPhoto(id, w, h, fit, `#${bg}`, crop);
 	if (!jpg) return Response.json({ error: 'Bild nicht verfügbar.' }, { status: 404, headers: noStore });
 	return new Response(new Uint8Array(jpg), { headers: { ...noStore, 'Content-Type': 'image/jpeg', 'Content-Length': String(jpg.length), 'X-Content-Type-Options': 'nosniff' } });
 };

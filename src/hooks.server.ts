@@ -34,6 +34,12 @@ export const handle: Handle = async ({ event, resolve }) => {
 	if (event.url.pathname.startsWith('//') || event.url.pathname.includes('\\')) {
 		return new Response('Not found', { status: 404 });
 	}
+	// Kaputte Prozent-Kodierung (z. B. %ED%A0%80) – SvelteKit kann den Pfad nicht routen und antwortet sonst mit 500
+	try {
+		decodeURI(event.url.pathname);
+	} catch {
+		return new Response('Ungültige Adresse', { status: 400, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+	}
 	const secure = event.url.protocol === 'https:';
 	event.locals.user = readSession(event.cookies, secure);
 

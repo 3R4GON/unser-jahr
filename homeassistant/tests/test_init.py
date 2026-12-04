@@ -238,3 +238,74 @@ def test_manifest_and_brand() -> None:
     assert list(manifest)[2:] == sorted(list(manifest)[2:]), "Manifest-Schlüssel nach domain/name alphabetisch"
     for name in ("icon.png", "icon@2x.png", "logo.png", "logo@2x.png"):
         assert (base / "brand" / name).stat().st_size > 1000
+
+
+def _mean_rgb(data: bytes) -> tuple[float, float, float]:
+    from io import BytesIO  # noqa: PLC0415
+
+    from PIL import Image, ImageStat  # noqa: PLC0415
+
+    with Image.open(BytesIO(data)) as img:
+        return tuple(ImageStat.Stat(img.convert("RGB")).mean)  # type: ignore[return-value]
+
+
+async def test_camera_uses_own_crop(hass: HomeAssistant, uj_server: dict[str, Any]) -> None:
+    """Der in Unser Jahr gewählte Ausschnitt (rechte, blaue Hälfte) landet in der Kamera."""
+    from homeassistant.helpers.aiohttp_client import async_get_clientsession  # noqa: PLC0415
+
+    from custom_components.unser_jahr.api import UnserJahrApi  # noqa: PLC0415
+
+    session = async_get_clientsession(hass)
+    pid = uj_server["splitPhoto"]
+    chris = UnserJahrApi(session, uj_server["base"], uj_server["chris"])
+    r, g, b = _mean_rgb(await chris.photo(pid, 480, 480, "cover"))
+    assert b > 200 and r < 40, f"Ausschnitt nicht angewendet: {(r, g, b)}"
+
+    # nur für passendes Seitenverhältnis: 800×480 nutzt keinen 1:1-Ausschnitt
+    w, h, _ = _jpeg_size(await chris.photo(pid, 800, 480, "cover"))
+    assert (w, h) == (800, 480)
+    # „Einpassen“ schneidet nie zu – beide Farben bleiben sichtbar
+    r, g, b = _mean_rgb(await chris.photo(pid, 480, 480, "contain"))
+    assert r > 60 and b > 60
+
+    # Ausschnitte sind pro Person: Sam hat keinen gewählt und bekommt den automatischen
+    sam = UnserJahrApi(session, uj_server["base"], uj_server["sam"])
+    assert _mean_rgb(await sam.photo(pid, 480, 480, "cover")) != _mean_rgb(await chris.photo(pid, 480, 480, "cover"))
+
+    # Die Kamera der Integration liefert denselben Ausschnitt, sobald dieses Bild dran ist
+    entry = await _setup(hass, uj_server, options={OPT_SCOPE: "all", OPT_INTERVAL: 60})
+    cam = _entity(hass, entry, "camera", "slideshow")
+    slides = entry.runtime_data.data["slideshow"]
+    pos = next(i for i, p in enumerate(slides) if p["id"] == pid)
+    with patch("custom_components.unser_jahr.camera.time.time", return_value=60 * pos + 1):
+        image = await async_get_image(hass, cam)
+        assert hass.data["camera"].get_entity(cam).extra_state_attributes["position"] == pos + 1
+    r, g, b = _mean_rgb(image.content)
+    assert b > 200 and r < 40, f"Kamera ohne Ausschnitt: {(r, g, b)}"
+
+
+async def test_crop_change_renews_camera_cache(hass: HomeAssistant, uj_server: dict[str, Any]) -> None:
+    """Die Liste meldet den Stand des eigenen Ausschnitts; ändert er sich, holt die Kamera das Bild neu."""
+    entry = await _setup(hass, uj_server, options={OPT_SCOPE: "month"})
+    coordinator = entry.runtime_data
+    split = next(p for p in coordinator.data["slideshow"] if p["id"] == uj_server["splitPhoto"])
+    assert isinstance(split["crop"], int)
+    assert all(p["crop"] is None for p in coordinator.data["slideshow"] if p["id"] != uj_server["splitPhoto"])
+
+    cam = _entity(hass, entry, "camera", "current")
+    calls = 0
+    original = coordinator.api.photo
+
+    async def counting(*args: Any, **kwargs: Any) -> bytes:
+        nonlocal calls
+        calls += 1
+        return await original(*args, **kwargs)
+
+    coordinator.data["current"] = split
+    with patch.object(coordinator.api, "photo", counting):
+        await async_get_image(hass, cam)
+        await async_get_image(hass, cam)
+        assert calls == 1, "Cache greift nicht"
+        split["crop"] += 1
+        await async_get_image(hass, cam)
+        assert calls == 2, "geänderter Ausschnitt wird nicht neu geholt"

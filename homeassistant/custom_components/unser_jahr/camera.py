@@ -77,7 +77,8 @@ class _PhotoCamera(UnserJahrEntity, Camera):
         if not p:
             return None
         o = self._options
-        key = f"{p['id']}:{o['width']}x{o['height']}:{o['fit']}"
+        # "crop": Stand des eigenen Ausschnitts – ändert er sich, wird das Bild neu geholt
+        key = f"{p['id']}:{o['width']}x{o['height']}:{o['fit']}:{p.get('crop')}"
         if self._cache and self._cache[0] == key:
             return self._cache[1]
         try:

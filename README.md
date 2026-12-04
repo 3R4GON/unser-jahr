@@ -167,12 +167,20 @@ Grundlage ist eine Lese-API mit Token (**Konto → Home Assistant**, Header `Aut
 | Endpunkt | Inhalt |
 | --- | --- |
 | `GET /api/ha/status?group=` | Monatsstatus: Tage übrig, eigenes Bild fehlt, andere hochgeladen, komplett, Jahresstand, Frage, Mitglieder |
-| `GET /api/ha/photos?scope=year\|month\|year_ago\|all&group=&extras=1` | Liste der aufgedeckten Bilder (ID, Monat, Person, Titel) |
-| `GET /api/ha/photo/<id>?w=480&h=480&fit=cover\|contain&bg=000000` | Bild als Baseline-JPEG (32–1280 px), ohne Metadaten |
+| `GET /api/ha/photos?scope=year\|month\|year_ago\|all&group=&extras=1` | Liste der aufgedeckten Bilder (ID, Monat, Person, Titel, Stand des eigenen Ausschnitts) |
+| `GET /api/ha/photo/<id>?w=480&h=480&fit=cover\|contain&bg=000000&crop=auto` | Bild als Baseline-JPEG (32–1280 px), ohne Metadaten; bei `cover` mit dem eigenen Ausschnitt (s. u.), `crop=auto` ignoriert ihn |
 
 - Aufdecken-Regel wie in der App; verdeckte, fremde und unbekannte Bilder antworten gleich (404).
 - Tokens werden nur gehasht gespeichert, max. 5 pro Person, jederzeit widerrufbar; kein Zugriff per Sitzungscookie. Ungültige Tokens: 20 Versuche in 15 Minuten pro IP. Bilder: 1200 pro 10 Minuten und Person, höchstens 3 Umrechnungen gleichzeitig.
 - **Ohne Integration:** [`homeassistant/unser_jahr.yaml`](homeassistant/unser_jahr.yaml) als Paket mit REST-Sensoren und zwei Beispiel-Automationen (nur Sensoren, keine Bilder).
+
+### Bilderrahmen: Ausschnitt selbst festlegen
+
+Damit auf dem Display nicht die falschen Enden abgeschnitten werden: **Jahr → Bilderrahmen**. Dort Display-Format wählen (4″ Guition 480 × 480, 800 × 480, 1024 × 600, 1280 × 800), ein Bild antippen und den Rahmen verschieben bzw. an den Ecken größer/kleiner ziehen (Tastatur: Pfeile, `+`/`−`, mit Umschalt in großen Schritten). Die Vorschau zeigt genau das, was später auf dem Display erscheint.
+
+- Gilt **pro Person und Format**: Home Assistant nutzt den Ausschnitt der Person, der das Token gehört, sobald Größe (±1,5 %) und Anpassung **Zuschneiden** passen. Bei **Einpassen** wird nie zugeschnitten.
+- Ohne eigenen Ausschnitt wählt Unser Jahr automatisch den interessantesten Bereich. „Automatisch verwenden“ setzt zurück.
+- Nur aufgedeckte Bilder; Ausschnitte verschwinden mit dem Bild bzw. dem Konto.
 
 ## Erinnerungen
 
@@ -221,8 +229,10 @@ Alle Suites starten einen eigenen Server mit temporären Daten:
 - **couples.mjs** (20 Tests): Monatsfrage (gleich für alle, gespeichert, abschaltbar, in der Erinnerung), „… hat hochgeladen“ an Webhook-Senke (ohne Inhalt, gebündelt, nicht nach Entfernen, abbestellbar), „Vor einem Jahr“ und Jahresrückblick-Nachricht mit fester Testzeit (Zeitfenster, keine Doppelten, Opt-out), Home-Assistant-API (401 ohne Token, kein Cookie-Zugriff, Token nur gehasht, keine Inhalte, nur eigene Gruppen, Widerruf, Limits)
 - **pentest-map.mjs** (23 Tests): Ort aus EXIF und Nachtrag, kein Ort in Vorschaubildern und PDF-Bildern, Aufdecken-Regel auf Karte, `__data.json`, Jahres-PDF und Kalender (verdecktes Bild per Farbe im PDF gesucht), Zugriff Fremder/Abgemeldeter, XSS über Titel im Karten-Popup, keine externen Requests im Browser; Kachel-Proxy: Auth, Pfad-/Zahlen-Manipulation, nur feste Upstream-URL, bösartiger Kachel-Server (HTML als PNG, 3 MB, Weiterleitung auf Metadaten-IP), Cache, Limits, abgeschaltete Karte; Kalender: nur POST, CSRF, Eingabeprüfung inkl. `__proto__`/`constructor`, Header-Injection im Dateinamen, Rate-Limit
 - **pentest-ha.mjs** (11 Tests): Bild-API ohne/mit falschem Token und per Cookie, Aufdecken-Regel in Liste und Bild, keine Ortsdaten/Pfade in der Liste, gleiche 404-Antwort für verdeckt/fremd/unbekannt, manipulierte IDs (Pfade, Prototyp-Namen, SQL) und Parameter, Baseline-JPEG ohne EXIF/GPS, parallele Abrufe, entferntes Mitglied, widerrufenes Token, Rate-Limit
-- **Home-Assistant-Integration** (`npm run test:ha`, Python): 47 Tests mit dem offiziellen HA-Testframework gegen einen echten Server (HA 2026.2 und 2026.10), 98 % Abdeckung – siehe [`homeassistant/README.md`](homeassistant/README.md)
-- **ui.mjs** (68 Tests): axe-core auf allen Seiten (Desktop + Handy, Overlay, Lightbox, Story), kein horizontales Scrollen von 320 bis 1440 px, Touch-Ziele, reine Tastaturbedienung, Fokus-Rückgabe nach dem Overlay, Größenprüfung vor dem Upload, „Bewegung reduzieren“, Story-Steuerung (Tastatur, Tippen, Autoplay), Installierbarkeit laut Chrome, Offline-Seite über den Service Worker, Gruppen-Einstellungen mit Papierkorb und Gefahrenzone, Passwort-Seiten, Karte und Wandkalender, Konsolenfehler
+- **pentest-crop.mjs** (11 Tests): Bildausschnitt per Pixel-Farbe geprüft (wird angewendet, nur passendes Format, nur „Zuschneiden“, `crop=auto`), pro Person getrennt, Vorschau und Zurücksetzen, Randbegrenzung, Zugriff auf verdeckte/fremde Bilder und Gruppen, ungültige Rechtecke und Formate (`__proto__`, `constructor`, NaN, Unendlich), CSRF, Rate-Limit, Löschen mit Eintrag und Konto
+- **fuzz.mjs** (5 Tests, reproduzierbar, `node tests/fuzz.mjs <Runden>`): ~1000 Anfragen pro Runde an alle Seiten, APIs und Formular-Aktionen mit bösartigen Werten (Pfad-Traversal, kaputte Prozent-Kodierung, Prototyp-Namen, SQL, XSS, 5000 Zeichen, Steuerzeichen, kaputte/riesige Bilddateien) – kein 5xx, keine Stacktraces, Datenbank danach konsistent
+- **Home-Assistant-Integration** (`npm run test:ha`, Python): 49 Tests mit dem offiziellen HA-Testframework gegen einen echten Server (HA 2026.2 und 2026.10), 98 % Abdeckung – siehe [`homeassistant/README.md`](homeassistant/README.md)
+- **ui.mjs** (75 Tests): axe-core auf allen Seiten (Desktop + Handy, Overlay, Lightbox, Story), kein horizontales Scrollen von 320 bis 1440 px, Touch-Ziele, reine Tastaturbedienung, Fokus-Rückgabe nach dem Overlay, Größenprüfung vor dem Upload, „Bewegung reduzieren“, Story-Steuerung (Tastatur, Tippen, Autoplay), Installierbarkeit laut Chrome, Offline-Seite über den Service Worker, Gruppen-Einstellungen mit Papierkorb und Gefahrenzone, Passwort-Seiten, Karte und Wandkalender, Bilderrahmen (Dialog, Tastatur, Ziehen mit der Maus, Formatwechsel), Konsolenfehler
 
 ## Entwicklung
 

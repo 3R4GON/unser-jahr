@@ -6,6 +6,7 @@ import { displayNames, groupMembers, groupsOf } from './access';
 import { absolutePath, derivedRel } from './photos';
 import { config } from './config';
 import { monthName } from '#lib/months.ts';
+import type { CropRect } from '#lib/frames.ts';
 
 /**
  * Bilder für Home Assistant (Kamera-Entitäten, z. B. auf Tessera-Panels).
@@ -52,6 +53,15 @@ export function listHaPhotos(user: { id: string }, groupParam: string | null, sc
 				.filter((p) => extras || p.kind === 'main')
 		: [];
 	const name = displayNames(visible.map((e) => e.userId), groupMembers(group.id));
+	// Stand der eigenen Ausschnitte je Bild – damit Kameras ihren Bild-Cache nach einer Änderung erneuern
+	const cropAt = new Map<string, number>();
+	if (photos.length)
+		for (const c of db
+			.select({ photoId: schema.photoCrops.photoId, at: schema.photoCrops.updatedAt })
+			.from(schema.photoCrops)
+			.where(and(eq(schema.photoCrops.userId, user.id), inArray(schema.photoCrops.photoId, photos.map((p) => p.id))))
+			.all())
+			cropAt.set(c.photoId, Math.max(cropAt.get(c.photoId) ?? 0, +c.at));
 	const list = photos
 		.map((p) => {
 			const e = byId.get(p.entryId)!;
@@ -64,6 +74,7 @@ export function listHaPhotos(user: { id: string }, groupParam: string | null, sc
 				me: e.userId === user.id,
 				title: e.title,
 				main: p.kind === 'main',
+				crop: cropAt.get(p.id) ?? null,
 				_order: e.year * 10000 + e.month * 100 + (e.userId === user.id ? 0 : 10) + p.position
 			};
 		})
@@ -105,7 +116,7 @@ const waiting: (() => void)[] = [];
  * Verkleinertes Baseline-JPEG (kein Progressive – das können ESP32-Panels nicht dekodieren), ohne Metadaten.
  * fit = cover schneidet zu, contain lässt Ränder in der Hintergrundfarbe.
  */
-export async function renderHaPhoto(photoId: string, w: number, h: number, fit: 'cover' | 'contain', background: string) {
+export async function renderHaPhoto(photoId: string, w: number, h: number, fit: 'cover' | 'contain', background: string, crop?: CropRect | null) {
 	if (active >= 3) await new Promise<void>((r) => waiting.push(r));
 	active++;
 	try {
@@ -116,7 +127,19 @@ export async function renderHaPhoto(photoId: string, w: number, h: number, fit: 
 			} catch {
 				continue;
 			}
-			return await sharp(file)
+			let img = sharp(file);
+			if (crop && fit === 'cover') {
+				// eigener Ausschnitt: aus der Variante herausschneiden, dann exakt auf die Zielgröße
+				const meta = await sharp(file).metadata();
+				const iw = meta.width ?? 0;
+				const ih = meta.height ?? 0;
+				const left = Math.min(iw - 1, Math.max(0, Math.round(crop.x * iw)));
+				const top = Math.min(ih - 1, Math.max(0, Math.round(crop.y * ih)));
+				const width = Math.max(1, Math.min(iw - left, Math.round(crop.w * iw)));
+				const height = Math.max(1, Math.min(ih - top, Math.round(crop.h * ih)));
+				img = sharp(await img.extract({ left, top, width, height }).toBuffer());
+			}
+			return await img
 				.resize(w, h, { fit, position: sharp.strategy.attention, background })
 				.flatten({ background })
 				.jpeg({ quality: 82, progressive: false, mozjpeg: false, chromaSubsampling: '4:2:0' })

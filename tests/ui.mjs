@@ -99,7 +99,8 @@ const pages = {
 	konto: '/settings',
 	gruppen: '/groups',
 	karte: `/g/${gid}/${prev.y}/karte`,
-	kalender: `/g/${gid}/${prev.y}/kalender`
+	kalender: `/g/${gid}/${prev.y}/kalender`,
+	bilderrahmen: `/g/${gid}/${prev.y}/bilderrahmen`
 };
 
 try {
@@ -494,6 +495,102 @@ try {
 		const p = await ctx(admin);
 		await go(p, pages.jahr);
 		assert(await p.getByText(/wartet auf dich/).count(), 'kein Hinweis auf Partner-Upload');
+		await p.context().close();
+	});
+
+	console.log('\nBilderrahmen (eigener Bildausschnitt)');
+	const cropRow = () => srv.one("select c.* from photo_crops c join users u on u.id=c.user_id where u.email='chris@example.com'");
+	await t.test('Dialog offen: keine axe-Verstöße, auch auf dem Handy', async () => {
+		for (const vp of [{ width: 1440, height: 900 }, { width: 320, height: 640 }]) {
+			const p = await ctx(admin, vp);
+			await go(p, pages.bilderrahmen);
+			await p.locator('button.tile').first().click();
+			await p.waitForSelector('dialog.crop-dialog[open]');
+			await axe(p, `Bilderrahmen-Dialog ${vp.width}px`);
+			const sw = await p.evaluate(() => document.documentElement.scrollWidth);
+			assert(sw <= vp.width + 1, `horizontal scrollbar bei ${vp.width}px: ${sw}`);
+			// Ecken-Griffe groß genug zum Tippen
+			const small = await p.$$eval('dialog .handle', (hs) => hs.map((h) => h.getBoundingClientRect()).filter((r) => r.width < 24 || r.height < 24).length);
+			eq(small, 0, 'Griffe < 24 px');
+			await p.context().close();
+		}
+	});
+	await t.test('nur Tastatur: Kachel öffnen, Ausschnitt verschieben, speichern, Fokus zurück', async () => {
+		srv.exec('delete from photo_crops');
+		const p = await ctx(admin);
+		await go(p, pages.bilderrahmen);
+		const tile = p.locator('button.tile').first();
+		await tile.focus();
+		await p.keyboard.press('Enter');
+		await p.waitForSelector('dialog.crop-dialog[open]');
+		await p.focus('dialog .crop');
+		const before = await p.$eval('dialog input[name=x]', (i) => Number(i.value));
+		for (let i = 0; i < 3; i++) await p.keyboard.press('Shift+ArrowLeft');
+		await p.keyboard.press('-');
+		const after = await p.$eval('dialog input[name=x]', (i) => Number(i.value));
+		assert(after !== before || before === 0, 'Pfeiltasten bewegen nichts');
+		const live = await p.$eval('dialog [aria-live]', (e) => e.textContent ?? '');
+		assert(/\d+ Prozent/.test(live), `Ansage fehlt: „${live}“`);
+		await p.getByRole('button', { name: 'Speichern' }).focus();
+		await p.keyboard.press('Enter');
+		await p.waitForSelector('dialog.crop-dialog[open]', { state: 'detached' }).catch(() => p.waitForFunction(() => !document.querySelector('dialog.crop-dialog')?.open));
+		const row = cropRow();
+		assert(row, 'Ausschnitt nicht gespeichert');
+		eq(`${row.aspect_w}:${row.aspect_h}`, '1:1');
+		const focused = await p.evaluate(() => document.activeElement?.classList.contains('tile'));
+		assert(focused, `Fokus nach Speichern auf: ${await p.evaluate(() => document.activeElement?.outerHTML.slice(0, 80))}`);
+		assert(await p.getByText('Eigener Ausschnitt').count(), 'Badge fehlt');
+		await p.context().close();
+	});
+	await t.test('Maus: Ausschnitt ziehen ändert die Position, „Automatisch verwenden“ setzt zurück', async () => {
+		srv.exec('delete from photo_crops');
+		const p = await ctx(admin);
+		await go(p, pages.bilderrahmen);
+		// ein Querformat-Bild nehmen, dort ist horizontal Platz zum Verschieben
+		const tiles = p.locator('button.tile');
+		let found = false;
+		for (let i = 0; i < (await tiles.count()) && !found; i++) {
+			await tiles.nth(i).click();
+			await p.waitForSelector('dialog.crop-dialog[open]');
+			const w = await p.$eval('dialog input[name=w]', (e) => Number(e.value));
+			if (w < 0.99) found = true;
+			else await p.getByRole('button', { name: 'Abbrechen' }).click();
+		}
+		assert(found, 'kein Querformat-Bild gefunden');
+		await p.getByRole('button', { name: 'Mittig, größtmöglich' }).click();
+		const x0 = await p.$eval('dialog input[name=x]', (e) => Number(e.value));
+		const box = await p.locator('dialog .crop').boundingBox();
+		await p.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+		await p.mouse.down();
+		await p.mouse.move(box.x + box.width / 2 + 400, box.y + box.height / 2, { steps: 8 });
+		await p.mouse.up();
+		const x1 = await p.$eval('dialog input[name=x]', (e) => Number(e.value));
+		assert(x1 > x0, `Ziehen ohne Wirkung (${x0} → ${x1})`);
+		const w = await p.$eval('dialog input[name=w]', (e) => Number(e.value));
+		assert(x1 + w <= 1.0001, 'Ausschnitt ragt über das Bild hinaus');
+		await p.getByRole('button', { name: 'Speichern' }).click();
+		await p.waitForFunction(() => !document.querySelector('dialog.crop-dialog')?.open);
+		assert(cropRow(), 'nicht gespeichert');
+		// wieder öffnen und zurücksetzen
+		await p.locator('button.tile', { hasText: 'Eigener Ausschnitt' }).first().click();
+		await p.getByRole('button', { name: 'Automatisch verwenden' }).click();
+		await p.waitForFunction(() => !document.querySelector('dialog.crop-dialog')?.open);
+		assert(!cropRow(), 'nicht zurückgesetzt');
+		assert(p.consoleErrors.length === 0, p.consoleErrors.join('\n'));
+		await p.context().close();
+	});
+	await t.test('Formatwechsel lädt passende Vorschauen ohne Neuladen der Seite', async () => {
+		const p = await ctx(admin);
+		await go(p, pages.bilderrahmen);
+		await p.evaluate(() => (window.__marker = 1));
+		await p.selectOption('select', '5:3');
+		await p.waitForURL(/format=5%3A3|format=5:3/);
+		await p.waitForLoadState('networkidle');
+		eq(await p.evaluate(() => window.__marker), 1, 'Seite wurde neu geladen');
+		await p.locator('button.tile img').first().scrollIntoViewIfNeeded();
+		await p.waitForFunction(() => { const i = document.querySelector('button.tile img'); return i?.complete && i.naturalWidth > 0 && i.src.includes('format=5'); });
+		const ratio = await p.$eval('button.tile img', (i) => i.naturalWidth / i.naturalHeight);
+		assert(Math.abs(ratio - 5 / 3) < 0.02, `Vorschau nicht 5:3: ${ratio}`);
 		await p.context().close();
 	});
 

@@ -56,6 +56,15 @@ Tessera holt das Kamerabild selbst aus Home Assistant und rechnet es für das Di
 2. Unter **Display → Live picture** einen Takt wählen (5–30 s); das Bild füllt die Kachel.
 3. Speichern & senden. Ein Tippen öffnet das Bild zusätzlich im Vollbild (lädt alle 4 s neu).
 
+### Eigener Bildausschnitt
+
+Den sichtbaren Teil jedes Bildes legst du in **Unser Jahr → Jahr → Bilderrahmen** fest (Format „Guition 4″ (480 × 480)“). Die Integration übernimmt ihn automatisch, wenn:
+
+- **Anpassung = Zuschneiden** und **Breite/Höhe = 480 × 480** (bzw. dasselbe Seitenverhältnis wie das gewählte Format),
+- der Ausschnitt mit **deinem** Konto angelegt wurde (das Token in der Integration gehört dir).
+
+Die Kamera liefert dann bereits 480 × 480 – Tessera muss nichts mehr abschneiden. Bilder ohne eigenen Ausschnitt werden wie bisher automatisch zugeschnitten. Geänderte Ausschnitte übernimmt die Kamera bei der nächsten Aktualisierung (spätestens nach 5 Minuten).
+
 Tipp: Den Wechsel in der Integration (Konfigurieren → „Wechsel alle … Sekunden“) deutlich länger als den Tessera-Takt einstellen, z. B. 300 s. Die Integration merkt sich das aktuelle Bild, häufiges Abfragen durch Tessera belastet Unser Jahr nicht.
 
 ## Datenschutz & Sicherheit
@@ -84,4 +93,4 @@ python -m pytest -q --cov=custom_components.unser_jahr   # startet dafür einen 
 ruff check custom_components tests
 ```
 
-47 Tests (98 % Abdeckung, geprüft gegen HA 2026.2 und 2026.10): Config-, Reauth-, Reconfigure- und Options-Flow inkl. aller Fehlerfälle, Entitäten und Zustände, Kamerabilder (Größe, Baseline-JPEG, ohne EXIF, ohne verdeckte Bilder), Diashow-Wechsel, Cache und Verhalten bei Serverfehlern, Setup-Retry, Diagnose-Schwärzung, API-Client gegen gemockte Fehlerantworten, keine Reload-Doppelung (HA 2026.12), Entity-ID-Umbenennung in place, Manifest/Brand.
+49 Tests (98 % Abdeckung, geprüft gegen HA 2026.2 und 2026.10): Config-, Reauth-, Reconfigure- und Options-Flow inkl. aller Fehlerfälle, Entitäten und Zustände, Kamerabilder (Größe, Baseline-JPEG, ohne EXIF, ohne verdeckte Bilder), Diashow-Wechsel, Cache und Verhalten bei Serverfehlern, Setup-Retry, Diagnose-Schwärzung, API-Client gegen gemockte Fehlerantworten, keine Reload-Doppelung (HA 2026.12), Entity-ID-Umbenennung in place, eigener Bildausschnitt landet in der Kamera (per Pixel-Farbe geprüft, nur für eigenes Token und „Zuschneiden“, Cache erneuert sich nach Änderung), Manifest/Brand.

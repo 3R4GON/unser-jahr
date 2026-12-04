@@ -29,6 +29,13 @@
       "when": 1795420944864,
       "tag": "0003_photo_location",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1796410722943,
+      "tag": "0004_photo_crops",
+      "breakpoints": true
     }
   ]
 }

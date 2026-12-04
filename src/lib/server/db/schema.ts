@@ -243,3 +243,24 @@ export const apiTokens = sqliteTable('api_tokens', {
 	createdAt: ts('created_at').notNull(),
 	lastUsedAt: ts('last_used_at')
 });
+
+/** Eigener Bildausschnitt pro Person, Foto und Seitenverhältnis (z. B. für den Bilderrahmen 1:1). Koordinaten 0–1 relativ zum gedrehten Bild. */
+export const photoCrops = sqliteTable(
+	'photo_crops',
+	{
+		userId: text('user_id')
+			.notNull()
+			.references(() => users.id, { onDelete: 'cascade' }),
+		photoId: text('photo_id')
+			.notNull()
+			.references(() => photos.id, { onDelete: 'cascade' }),
+		aspectW: integer('aspect_w').notNull(),
+		aspectH: integer('aspect_h').notNull(),
+		x: real('x').notNull(),
+		y: real('y').notNull(),
+		w: real('w').notNull(),
+		h: real('h').notNull(),
+		updatedAt: ts('updated_at').notNull()
+	},
+	(t) => [primaryKey({ columns: [t.userId, t.photoId, t.aspectW, t.aspectH] })]
+);
