@@ -190,7 +190,7 @@ async def test_camera_caches_and_survives_server_errors(hass: HomeAssistant, uj_
         assert (await async_get_image(hass, cam)).content == first.content, "Cache nicht benutzt"
     # anderes Bild + Server-Fehler → letztes Bild bleibt stehen
     entity = hass.data["camera"].get_entity(cam)
-    entity._cache = ("anderes", first.content)
+    entity._image_cache = ("anderes", first.content)
     from custom_components.unser_jahr.api import UnserJahrError  # noqa: PLC0415
 
     with patch.object(api, "photo", side_effect=UnserJahrError("weg")):

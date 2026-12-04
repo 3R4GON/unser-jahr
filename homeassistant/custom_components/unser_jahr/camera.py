@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import asyncio
 from datetime import timedelta
 import logging
 import time
 from typing import Any
 
-from homeassistant.components.camera import Camera, CameraEntityFeature
+from homeassistant.components.camera import Camera, CameraEntityFeature  # type: ignore[attr-defined,unused-ignore]
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.event import async_track_time_interval
@@ -42,12 +43,17 @@ class _PhotoCamera(UnserJahrEntity, Camera):
 
     _attr_supported_features = CameraEntityFeature(0)
     _attr_frame_interval = 10
+    # Titel/Namen nicht dauerhaft in der HA-Datenbank; „position“ ändert sich ständig (unnötige Schreibvorgänge)
+    _unrecorded_attributes = frozenset({"title", "person", "month_name", "position", "count"})
 
     def __init__(self, coordinator: UnserJahrCoordinator, key: str) -> None:
         UnserJahrEntity.__init__(self, coordinator, key)
         Camera.__init__(self)
         self.content_type = "image/jpeg"
-        self._cache: tuple[str, bytes] | None = None
+        self._image_cache: tuple[str, bytes] | None = None
+        # Nicht `_cache` nennen: den nutzt die HA-Kamera-Basisklasse selbst (camera_capabilities)
+        # Tessera, Dashboard und Thumbnails fragen oft gleichzeitig: nur ein Abruf, die anderen nutzen den Cache
+        self._lock = asyncio.Lock()
 
     def _photo(self) -> dict[str, Any] | None:
         raise NotImplementedError
@@ -79,15 +85,16 @@ class _PhotoCamera(UnserJahrEntity, Camera):
         o = self._options
         # "crop": Stand des eigenen Ausschnitts – ändert er sich, wird das Bild neu geholt
         key = f"{p['id']}:{o['width']}x{o['height']}:{o['fit']}:{p.get('crop')}"
-        if self._cache and self._cache[0] == key:
-            return self._cache[1]
-        try:
-            data = await self.coordinator.api.photo(p["id"], o["width"], o["height"], o["fit"])
-        except UnserJahrError as err:
-            _LOGGER.debug("Bild %s nicht abrufbar: %s", p["id"], err)
-            return self._cache[1] if self._cache else None
-        self._cache = (key, data)
-        return data
+        async with self._lock:
+            if self._image_cache and self._image_cache[0] == key:
+                return self._image_cache[1]
+            try:
+                data = await self.coordinator.api.photo(p["id"], o["width"], o["height"], o["fit"])
+            except UnserJahrError as err:
+                _LOGGER.debug("Bild %s nicht abrufbar: %s", p["id"], err)
+                return self._image_cache[1] if self._image_cache else None
+            self._image_cache = (key, data)
+            return data
 
 
 class SlideshowCamera(_PhotoCamera):
@@ -104,7 +111,8 @@ class SlideshowCamera(_PhotoCamera):
         photos = self.coordinator.data["slideshow"]
         if not photos:
             return None
-        return photos[int(time.time() // self._interval) % len(photos)]
+        photo: dict[str, Any] = photos[int(time.time() // self._interval) % len(photos)]
+        return photo
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
@@ -139,4 +147,5 @@ class CurrentCamera(_PhotoCamera):
         super().__init__(coordinator, "current")
 
     def _photo(self) -> dict[str, Any] | None:
-        return self.coordinator.data["current"]
+        current: dict[str, Any] | None = self.coordinator.data["current"]
+        return current

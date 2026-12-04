@@ -7,6 +7,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import UnserJahrConfigEntry
+from .coordinator import UnserJahrCoordinator
 from .entity import UnserJahrEntity
 
 PARALLEL_UPDATES = 0
@@ -23,7 +24,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: UnserJahrConfigEntry, as
 
 
 class UJBinarySensor(UnserJahrEntity, BinarySensorEntity):
-    def __init__(self, coordinator, description: BinarySensorEntityDescription) -> None:
+    def __init__(self, coordinator: UnserJahrCoordinator, description: BinarySensorEntityDescription) -> None:
         super().__init__(coordinator, description.key)
         self.entity_description = description
 

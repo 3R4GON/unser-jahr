@@ -70,7 +70,9 @@ async def test_connection_error(api: UnserJahrApi, aioclient_mock: AiohttpClient
 
 
 async def test_image_checks(api: UnserJahrApi, aioclient_mock: AiohttpClientMocker) -> None:
-    aioclient_mock.get(f"{BASE}/api/ha/photo/abc", content=b"\xff\xd8\xff" + b"0" * 10, headers={"Content-Type": "image/jpeg"})
+    aioclient_mock.get(
+        f"{BASE}/api/ha/photo/abc", content=b"\xff\xd8\xff" + b"0" * 10 + b"\xff\xd9", headers={"Content-Type": "image/jpeg"}
+    )
     assert (await api.photo("abc", 480, 480, "cover")).startswith(b"\xff\xd8")
     aioclient_mock.clear_requests()
     aioclient_mock.get(f"{BASE}/api/ha/photo/abc", content=b"<svg/>", headers={"Content-Type": "image/svg+xml"})
@@ -83,6 +85,6 @@ async def test_image_checks(api: UnserJahrApi, aioclient_mock: AiohttpClientMock
 
 
 async def test_photo_id_is_escaped(api: UnserJahrApi, aioclient_mock: AiohttpClientMocker) -> None:
-    aioclient_mock.get(f"{BASE}/api/ha/photo/..%2F..%2Fstatus", content=b"\xff\xd8", headers={"Content-Type": "image/jpeg"})
+    aioclient_mock.get(f"{BASE}/api/ha/photo/..%2F..%2Fstatus", content=b"\xff\xd8\xff\xd9", headers={"Content-Type": "image/jpeg"})
     await api.photo("../../status", 480, 480, "cover")
     assert "%2F" in str(aioclient_mock.mock_calls[0][1])

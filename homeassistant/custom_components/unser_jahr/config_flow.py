@@ -89,7 +89,7 @@ class UnserJahrConfigFlow(ConfigFlow, domain=DOMAIN):
         return self.async_show_form(
             step_id="user",
             data_schema=self.add_suggested_values_to_schema(
-                vol.Schema(
+                vol.Schema(  # type: ignore[arg-type,unused-ignore]  # voluptuous ↔ probatio (HA 2026.9+)
                     {
                         vol.Required(CONF_URL): selector.TextSelector(selector.TextSelectorConfig(type=selector.TextSelectorType.URL)),
                         vol.Required(CONF_TOKEN): TOKEN_SELECTOR,
@@ -109,7 +109,7 @@ class UnserJahrConfigFlow(ConfigFlow, domain=DOMAIN):
                 return await self._async_create(group)
         return self.async_show_form(
             step_id="group",
-            data_schema=vol.Schema(
+            data_schema=vol.Schema(  # type: ignore[arg-type,unused-ignore]  # voluptuous ↔ probatio (HA 2026.9+)
                 {
                     vol.Required(CONF_GROUP): selector.SelectSelector(
                         selector.SelectSelectorConfig(options=[selector.SelectOptionDict(value=g["id"], label=g["name"]) for g in groups])
@@ -140,7 +140,9 @@ class UnserJahrConfigFlow(ConfigFlow, domain=DOMAIN):
                 self._abort_if_unique_id_mismatch(reason="wrong_account")
                 return self.async_update_reload_and_abort(entry, data_updates={CONF_TOKEN: user_input[CONF_TOKEN].strip()})
         return self.async_show_form(
-            step_id="reauth_confirm", data_schema=vol.Schema({vol.Required(CONF_TOKEN): TOKEN_SELECTOR}), errors=errors
+            step_id="reauth_confirm",
+            data_schema=vol.Schema({vol.Required(CONF_TOKEN): TOKEN_SELECTOR}),  # type: ignore[arg-type,unused-ignore]
+            errors=errors,
         )
 
     async def async_step_reconfigure(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
@@ -161,7 +163,7 @@ class UnserJahrConfigFlow(ConfigFlow, domain=DOMAIN):
         return self.async_show_form(
             step_id="reconfigure",
             data_schema=self.add_suggested_values_to_schema(
-                vol.Schema(
+                vol.Schema(  # type: ignore[arg-type,unused-ignore]  # voluptuous ↔ probatio (HA 2026.9+)
                     {
                         vol.Required(CONF_URL): selector.TextSelector(selector.TextSelectorConfig(type=selector.TextSelectorType.URL)),
                         vol.Required(CONF_TOKEN): TOKEN_SELECTOR,
@@ -211,4 +213,4 @@ class UnserJahrOptionsFlow(OptionsFlowWithReload):
                 vol.Required(OPT_EXTRAS, default=False): bool,
             }
         )
-        return self.async_show_form(step_id="init", data_schema=self.add_suggested_values_to_schema(schema, self.config_entry.options))
+        return self.async_show_form(step_id="init", data_schema=self.add_suggested_values_to_schema(schema, self.config_entry.options))  # type: ignore[arg-type,unused-ignore]  # voluptuous ↔ probatio (HA 2026.9+)

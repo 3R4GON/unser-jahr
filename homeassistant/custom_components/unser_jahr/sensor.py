@@ -12,6 +12,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import UnserJahrConfigEntry
+from .coordinator import UnserJahrCoordinator
 from .entity import UnserJahrEntity
 
 PARALLEL_UPDATES = 0
@@ -35,8 +36,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: UnserJahrConfigEntry, as
 
 class UJSensor(UnserJahrEntity, SensorEntity):
     entity_description: UJSensorDescription
+    # Gruppennamen und Links nicht in die Datenbank
+    _unrecorded_attributes = frozenset({"group", "url", "missing_groups", "month_name"})
 
-    def __init__(self, coordinator, description: UJSensorDescription) -> None:
+    def __init__(self, coordinator: UnserJahrCoordinator, description: UJSensorDescription) -> None:
         super().__init__(coordinator, description.key)
         self.entity_description = description
 

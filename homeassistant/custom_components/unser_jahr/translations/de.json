@@ -141,6 +141,22 @@
     },
     "update_unreachable": {
       "message": "Unser Jahr ist nicht erreichbar: {error}"
+    },
+    "group_gone": {
+      "message": "Die Gruppe existiert nicht mehr oder du bist kein Mitglied mehr."
+    },
+    "invalid_response": {
+      "message": "Unerwartete Antwort von Unser Jahr: {error}"
+    }
+  },
+  "issues": {
+    "group_gone": {
+      "title": "Unser Jahr: Gruppe „{title}“ nicht gefunden",
+      "description": "Die Gruppe wurde gelöscht oder dein Konto daraus entfernt. Wirst du wieder eingeladen, verschwindet dieser Hinweis mit der nächsten Aktualisierung. Sonst den Eintrag „{title}“ unter Einstellungen → Geräte & Dienste löschen."
+    },
+    "insecure_connection": {
+      "title": "Unser Jahr: Token ungeschützt übertragen",
+      "description": "Der Eintrag „{title}“ verbindet sich mit einer öffentlichen Adresse ohne HTTPS oder ohne Zertifikatsprüfung. Jeder auf dem Weg könnte Token und Bilder mitlesen. Nutze HTTPS mit gültigem Zertifikat (Neu konfigurieren) oder eine lokale Adresse."
     }
   }
 }

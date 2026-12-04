@@ -141,6 +141,22 @@
     },
     "update_unreachable": {
       "message": "Unser Jahr is unreachable: {error}"
+    },
+    "group_gone": {
+      "message": "The group no longer exists or you are no longer a member."
+    },
+    "invalid_response": {
+      "message": "Unexpected answer from Unser Jahr: {error}"
+    }
+  },
+  "issues": {
+    "group_gone": {
+      "title": "Unser Jahr: group “{title}” not found",
+      "description": "The group was deleted or your account was removed from it. If you were invited again, this message disappears with the next update. Otherwise delete the entry “{title}” under Settings → Devices & services."
+    },
+    "insecure_connection": {
+      "title": "Unser Jahr: token sent unprotected",
+      "description": "The entry “{title}” connects to a public address without HTTPS or without certificate verification. Anyone on the way could read your token and photos. Use HTTPS with a valid certificate (Reconfigure), or a local address."
     }
   }
 }

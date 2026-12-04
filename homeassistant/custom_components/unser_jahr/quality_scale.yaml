@@ -1,0 +1,89 @@
+# Selbsteinschätzung nach der Integration Quality Scale von Home Assistant
+# https://developers.home-assistant.io/docs/core/integration-quality-scale/rules
+rules:
+  # Bronze
+  action-setup:
+    status: exempt
+    comment: Keine eigenen Aktionen.
+  appropriate-polling: done
+  brands: done
+  common-modules: done
+  config-flow-test-coverage: done
+  config-flow: done
+  dependency-transparency:
+    status: exempt
+    comment: Keine Abhängigkeiten außer aiohttp aus Home Assistant.
+  docs-actions:
+    status: exempt
+    comment: Keine eigenen Aktionen.
+  docs-triggers:
+    status: exempt
+    comment: Keine eigenen Trigger.
+  docs-conditions:
+    status: exempt
+    comment: Keine eigenen Bedingungen.
+  docs-high-level-description: done
+  docs-installation-instructions: done
+  docs-removal-instructions: done
+  entity-event-setup: done
+  entity-unique-id: done
+  has-entity-name: done
+  runtime-data: done
+  test-before-configure: done
+  test-before-setup: done
+  unique-config-entry: done
+  # Silber
+  action-exceptions:
+    status: exempt
+    comment: Keine eigenen Aktionen.
+  config-entry-unloading: done
+  docs-configuration-parameters: done
+  docs-installation-parameters: done
+  entity-unavailable: done
+  integration-owner: done
+  log-when-unavailable: done
+  parallel-updates: done
+  reauthentication-flow: done
+  test-coverage: done
+  # Gold
+  devices: done
+  diagnostics: done
+  discovery:
+    status: exempt
+    comment: Webdienst ohne Discovery-Protokoll.
+  discovery-update-info:
+    status: exempt
+    comment: Keine Discovery.
+  docs-data-update: done
+  docs-examples: done
+  docs-known-limitations: done
+  docs-supported-devices:
+    status: exempt
+    comment: Dienst, keine Geräte.
+  docs-supported-functions: done
+  docs-troubleshooting: done
+  docs-use-cases: done
+  dynamic-devices:
+    status: exempt
+    comment: Ein Dienst-Gerät pro Eintrag (Gruppe).
+  entity-category:
+    status: exempt
+    comment: Alle Entitäten sind Hauptfunktionen, keine Diagnose/Konfiguration.
+  entity-device-class:
+    status: exempt
+    comment: Keine passende Geräteklasse für Upload-Status und Monatsfrage.
+  entity-disabled-by-default:
+    status: exempt
+    comment: Nur sieben Entitäten, alle gebraucht.
+  entity-translations: done
+  exception-translations: done
+  icon-translations: done
+  reconfiguration-flow: done
+  repair-issues: done
+  stale-devices:
+    status: exempt
+    comment: Gerät gehört zum Eintrag; Gruppe weg → Hinweis unter Reparaturen.
+  # Platin
+  async-dependency: done
+  inject-websession: done
+  strict-typing: done

@@ -71,8 +71,40 @@ Tipp: Den Wechsel in der Integration (Konfigurieren → „Wechsel alle … Seku
 
 - Das Token ist ein Lese-Token: Es kann nichts hochladen, ändern oder löschen und gibt nur frei, was die Person in der App auch sieht.
 - Es wird nur im `Authorization`-Header gesendet (nie in der URL) und in Home Assistant wie bei Core-Integrationen im Config-Entry gespeichert. In der Diagnose sind Token, Adresse, Namen und Titel geschwärzt.
-- Weiterleitungen werden nicht verfolgt, Antworten werden auf Typ und Größe (max. 4 MB) geprüft.
+- Weiterleitungen werden nicht verfolgt. Antworten werden auf Typ, Größe (Bilder max. 4 MB, JSON max. 1 MB, auch ohne `Content-Length`), Vollständigkeit (JPEG-Endmarke) und Aufbau (Pflichtfelder und Typen) geprüft – ein falscher Server oder eine Proxy-Fehlerseite führt zu „nicht verfügbar“, nicht zu Abstürzen.
 - Für selbstsignierte Zertifikate lässt sich die Prüfung abschalten – besser ist ein Zertifikat, dem Home Assistant vertraut.
+- Bildtitel, Namen und Links stehen als Attribute zur Verfügung, werden aber **nicht in der Verlaufs-Datenbank** (Recorder) gespeichert.
+- Zeigt die Adresse ins Internet (keine private IP, kein `.lan`/`.local`/`.home.arpa`/`.fritz.box` …) und läuft ohne HTTPS oder ohne Zertifikatsprüfung, erscheint unter **Einstellungen → Reparaturen** eine Warnung.
+
+## Aktualisierung & Reparaturen
+
+- Status und Bildlisten alle 5 Minuten, Bilder erst, wenn eine Kamera abgefragt wird (dann zwischengespeichert, bis Bild, Größe oder Ausschnitt wechseln). Gleichzeitige Abrufe (Tessera, Dashboard, Vorschaubild) lösen nur einen Download aus.
+- Server nicht erreichbar → Entitäten „nicht verfügbar“, einmal im Log; die Kamera zeigt das letzte Bild weiter.
+- Token widerrufen → Home Assistant fragt nach einem neuen (Reauth).
+- Gruppe gelöscht oder du wurdest entfernt → Hinweis unter **Reparaturen**; er verschwindet von selbst, wenn du wieder Mitglied bist.
+
+## Fehlersuche
+
+| Problem | Lösung |
+| --- | --- |
+| „Kann Unser Jahr nicht erreichen“ beim Einrichten | Adresse im Browser von HA aus prüfen (gleiches Netz/VLAN), bei eigenem Zertifikat „Zertifikat prüfen“ aus oder CA in HA hinterlegen |
+| Kamera „nicht verfügbar“ | In der Gruppe gibt es (für dich) noch kein aufgedecktes Bild – lade selbst hoch |
+| Bild auf Tessera falsch beschnitten | Integration auf genau 480 × 480 + „Zuschneiden“, Ausschnitt unter Bilderrahmen festlegen |
+| Neuer Ausschnitt erscheint nicht | Bis zu 5 Minuten warten oder Integration neu laden |
+| Mehr Details | Diagnose herunterladen (Token, Adresse, Namen sind geschwärzt) oder Debug-Log für `custom_components.unser_jahr` aktivieren |
+
+## Bekannte Grenzen
+
+- Nur lesend; Hochladen geht nur in der App.
+- Kein Live-Stream – die Kameras liefern Standbilder.
+- Ein Eintrag pro Gruppe und Konto; für die Bilder der Partnerin/des Partners mit deren Ausschnitten deren Token verwenden.
+- Bilder werden für die eingestellte Größe auf dem Server berechnet (max. 1280 px).
+
+## Entfernen
+
+1. **Einstellungen → Geräte & Dienste → Unser Jahr** → Eintrag ⋮ → **Löschen** (Hinweise unter Reparaturen werden mit entfernt).
+2. Optional über HACS/Marketplace deinstallieren und Home Assistant neu starten.
+3. In Unser Jahr unter **Konto → Home Assistant** das Token widerrufen.
 
 ## Kompatibilität (Stand HA 2026.12)
 
@@ -84,6 +116,16 @@ Beim Abgleich mit Issues und HACS-Reviews anderer Integrationen wurden diese Pun
 - **Marketplace-Metadaten:** `categories` und `connectivity` im Manifest, eigene Brand-Bilder in `brand/` (HA 2026.3+).
 - Reauth ersetzt nur das Token (übrige Daten bleiben), kein eigener SSL-Kontext im Event-Loop (HA-Session mit `verify_ssl`), Options-Flow ohne explizites `config_entry`.
 
+Zweite Runde (Version 1.3) nach Issues von Foto-/Kamera-Integrationen und den Regeln der Integration Quality Scale:
+
+- **Abgeschnittene Bilder:** `content.read(n)` liefert nur, was gerade im Puffer liegt. Über langsames WLAN kamen große JPEGs unvollständig an. Jetzt wird bis zum Ende gelesen (mit Obergrenze) und die JPEG-Endmarke geprüft.
+- **Kamera-Cache kollidierte mit HA:** Der Bild-Cache hieß `_cache` – den Namen nutzt die Kamera-Basisklasse selbst für `camera_capabilities`, Attribute nicht im Recorder. Folge: Fehler im Mehr-Infos-Dialog/WebSocket `camera/capabilities`. Umbenannt, Regressionstest vorhanden.
+- **Antworten prüfen:** Pflichtfelder und Typen werden vor der Verwendung geprüft (statt `KeyError` mit Traceback in Entitäten); JSON-Größe begrenzt.
+- **Reparaturen:** Hinweise für „Gruppe weg“ und „Token ungeschützt über das Internet“.
+- **Gleichzeitige Kamera-Abrufe** teilen sich einen Download (Lock).
+- **Datenschutz:** Titel, Namen, Gruppen und Links per `_unrecorded_attributes` aus dem Recorder ausgeschlossen.
+- `quality_scale.yaml` mit Selbsteinschätzung bis Platin, `mypy --strict` ohne Fehler; HA 2026.9+ nutzt Probatio statt voluptuous – der Import `voluptuous` funktioniert weiter.
+
 ## Entwicklung & Tests
 
 ```bash
@@ -91,6 +133,7 @@ pip install -r requirements_test.txt
 cd .. && npm run build && cd homeassistant
 python -m pytest -q --cov=custom_components.unser_jahr   # startet dafür einen echten Unser-Jahr-Server (Node)
 ruff check custom_components tests
+mypy --strict --ignore-missing-imports --follow-imports=silent custom_components/unser_jahr
 ```
 
-49 Tests (98 % Abdeckung, geprüft gegen HA 2026.2 und 2026.10): Config-, Reauth-, Reconfigure- und Options-Flow inkl. aller Fehlerfälle, Entitäten und Zustände, Kamerabilder (Größe, Baseline-JPEG, ohne EXIF, ohne verdeckte Bilder), Diashow-Wechsel, Cache und Verhalten bei Serverfehlern, Setup-Retry, Diagnose-Schwärzung, API-Client gegen gemockte Fehlerantworten, keine Reload-Doppelung (HA 2026.12), Entity-ID-Umbenennung in place, eigener Bildausschnitt landet in der Kamera (per Pixel-Farbe geprüft, nur für eigenes Token und „Zuschneiden“, Cache erneuert sich nach Änderung), Manifest/Brand.
+86 Tests (98 % Abdeckung, geprüft gegen HA 2026.2 und 2026.10): Config-, Reauth-, Reconfigure- und Options-Flow inkl. aller Fehlerfälle, Entitäten und Zustände, Kamerabilder (Größe, Baseline-JPEG, ohne EXIF, ohne verdeckte Bilder), Diashow-Wechsel, Cache und Verhalten bei Serverfehlern, Setup-Retry, Diagnose-Schwärzung, API-Client gegen gemockte Fehlerantworten, keine Reload-Doppelung (HA 2026.12), Entity-ID-Umbenennung in place, eigener Bildausschnitt landet in der Kamera (per Pixel-Farbe geprüft, nur für eigenes Token und „Zuschneiden“, Cache erneuert sich nach Änderung), Manifest/Brand; Härtung: Bild über langsames Netz (echter Server, häppchenweise – alte Fassung schlägt fehl), abgeschnittenes JPEG, übergroße Antworten mit/ohne `Content-Length`, Antwort-Schema (Pflichtfelder, Typen, `bool` statt Zahl), fremde Antwort → Setup-Retry ohne ERROR-Log, Reparatur-Hinweise anlegen/entfernen, lokale vs. öffentliche Adressen, sechs gleichzeitige Kamera-Abrufe → ein Download, `camera_capabilities`, Attribute nicht im Recorder.
