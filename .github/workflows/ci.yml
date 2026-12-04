@@ -1,0 +1,69 @@
+# Prüft jeden Push und Pull Request: App-Tests, Integrationstests, HACS- und hassfest-Validierung.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 3 * * 1" # montags – fängt neue HA-/HACS-Regeln früh ab
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  app:
+    name: App (Node)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      - run: npm test
+
+  integration:
+    name: HA-Integration (pytest, ruff, mypy)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: npm ci && npm run build
+      - name: Testabhängigkeiten
+        working-directory: homeassistant
+        run: pip install -r requirements_test.txt mypy
+      - name: ruff (Regeln in ruff.toml)
+        run: ruff check . && ruff format --check .
+      - name: mypy --strict
+        run: mypy --strict --ignore-missing-imports --follow-imports=silent custom_components/unser_jahr
+      - name: pytest
+        working-directory: homeassistant
+        run: python -m pytest -q --cov=custom_components.unser_jahr
+
+  hacs:
+    name: HACS-Validierung
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hacs/action@main
+        with:
+          category: integration
+          # brands: eigene Brand-Bilder liegen in custom_components/unser_jahr/brand (HA 2026.3+)
+          ignore: brands
+
+  hassfest:
+    name: hassfest
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: home-assistant/actions/hassfest@master

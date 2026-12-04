@@ -230,8 +230,16 @@ def test_manifest_and_brand() -> None:
     """Marketplace-Metadaten und eigene Brand-Bilder (HA 2026.3+)."""
     from pathlib import Path  # noqa: PLC0415
 
-    base = Path(__file__).resolve().parents[1] / "custom_components" / "unser_jahr"
+    root = Path(__file__).resolve().parents[2]
+    base = root / "custom_components" / "unser_jahr"
     manifest = json.loads((base / "manifest.json").read_text())
+    # HACS/Marketplace: genau eine Integration unter <Repo>/custom_components, hacs.json im Repo-Wurzelordner
+    assert [d.name for d in (root / "custom_components").iterdir() if d.is_dir() and d.name != "__pycache__"] == ["unser_jahr"]
+    hacs = json.loads((root / "hacs.json").read_text())
+    assert hacs["name"] and hacs["homeassistant"]
+    for key in ("domain", "documentation", "issue_tracker", "version"):
+        assert manifest[key], key
+    assert manifest["issue_tracker"] == manifest["documentation"].rstrip("/") + "/issues"
     assert manifest["categories"] == ["productivity_information.documents_photos"]
     assert manifest["connectivity"] == ["network"]
     assert list(manifest)[:2] == ["domain", "name"]

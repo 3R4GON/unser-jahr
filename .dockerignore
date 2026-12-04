@@ -5,3 +5,8 @@ data
 .git
 .env
 *.log
+.github
+custom_components
+homeassistant
+docs
+tests

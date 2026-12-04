@@ -1,0 +1,81 @@
+# Läuft, wenn auf GitHub ein Release veröffentlicht wird (Tag z. B. v1.3.0):
+#  1. prüft, dass Tag, manifest.json und package.json dieselbe Version haben
+#  2. baut das Docker-Image und lädt es nach ghcr.io/<besitzer>/unser-jahr (:1.3.0, :1.3, :latest)
+#  3. hängt die Integration als ZIP an das Release (für manuelle Installation)
+# Home Assistant (Marketplace/HACS) holt sich die Integration selbst aus dem Release.
+name: Release
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: write # ZIP ans Release hängen
+  packages: write # Image nach ghcr.io
+
+jobs:
+  version:
+    name: Versionen prüfen
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          manifest=$(jq -r .version custom_components/unser_jahr/manifest.json)
+          app=$(jq -r .version package.json)
+          echo "Tag: $tag · manifest.json: $manifest · package.json: $app"
+          if [ "${{ github.event_name }}" = "release" ] && { [ "$tag" != "$manifest" ] || [ "$tag" != "$app" ]; }; then
+            echo "::error::Versionen passen nicht zusammen. Erst scripts/release.sh $tag ausführen."; exit 1
+          fi
+          if grep -q "DEIN-NAME" custom_components/unser_jahr/manifest.json; then
+            echo "::error::Platzhalter DEIN-NAME in manifest.json – erst scripts/github-setup.sh ausführen."; exit 1
+          fi
+          echo "version=$manifest" >> "$GITHUB_OUTPUT"
+
+  image:
+    name: Docker-Image → ghcr.io
+    needs: version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository_owner }}/unser-jahr
+          tags: |
+            type=semver,pattern={{version}},value=${{ needs.version.outputs.version }}
+            type=semver,pattern={{major}}.{{minor}},value=${{ needs.version.outputs.version }}
+            type=raw,value=latest
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          # Raspberry Pi o. Ä.: ",linux/arm64" ergänzen (Build dauert dann deutlich länger)
+          platforms: linux/amd64
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  integration-zip:
+    name: Integration als ZIP
+    needs: version
+    if: github.event_name == 'release'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cd custom_components && zip -r ../unser_jahr.zip unser_jahr -x '*/__pycache__/*'
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$GITHUB_REF_NAME" unser_jahr.zip --clobber

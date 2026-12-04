@@ -21,9 +21,13 @@ Es gilt dieselbe Regel wie in der App: Du siehst nur Bilder aus Monaten, für di
 
 ## Installation
 
-**HACS (benutzerdefiniertes Repository):** Diesen Ordner als eigenes Git-Repository veröffentlichen, in HACS → ⋮ → Benutzerdefinierte Repositories → Typ „Integration“ hinzufügen, installieren, Home Assistant neu starten.
+Die Integration liegt in [`custom_components/unser_jahr`](../custom_components/unser_jahr) im Wurzelordner des Repos – so findet der Marketplace (früher HACS) sie direkt im GitHub-Repo. Das Repo muss **öffentlich** sein.
 
-**Manuell:** `custom_components/unser_jahr` nach `/config/custom_components/unser_jahr` kopieren (z. B. mit dem Add-on File editor, Samba oder Studio Code Server) und Home Assistant neu starten.
+**Marketplace (HA 2026.11+):** Einstellungen → Marketplace → **Aus Link hinzufügen** → `https://github.com/DEIN-NAME/unser-jahr` (Typ Integration) → Installieren → Neustart über **Einstellungen → System → Reparaturen**. Updates erscheinen danach unter Einstellungen → Updates, sobald es ein neues GitHub-Release gibt.
+
+**HACS (bis HA 2026.10):** HACS → ⋮ → Benutzerdefinierte Repositories → dieselbe Adresse, Typ „Integration“ → installieren → neu starten.
+
+**Manuell:** `unser_jahr.zip` aus dem GitHub-Release (oder den Ordner `custom_components/unser_jahr`) nach `/config/custom_components/unser_jahr` entpacken/kopieren und Home Assistant neu starten.
 
 ## Einrichten
 
@@ -130,10 +134,10 @@ Zweite Runde (Version 1.3) nach Issues von Foto-/Kamera-Integrationen und den Re
 
 ```bash
 pip install -r requirements_test.txt
-cd .. && npm run build && cd homeassistant
+cd .. && npm run build && cd homeassistant   # Integration selbst liegt in ../custom_components
 python -m pytest -q --cov=custom_components.unser_jahr   # startet dafür einen echten Unser-Jahr-Server (Node)
-ruff check custom_components tests
-mypy --strict --ignore-missing-imports --follow-imports=silent custom_components/unser_jahr
+ruff check ..   # Regeln in ../ruff.toml
+mypy --strict --ignore-missing-imports --follow-imports=silent ../custom_components/unser_jahr
 ```
 
 86 Tests (98 % Abdeckung, geprüft gegen HA 2026.2 und 2026.10): Config-, Reauth-, Reconfigure- und Options-Flow inkl. aller Fehlerfälle, Entitäten und Zustände, Kamerabilder (Größe, Baseline-JPEG, ohne EXIF, ohne verdeckte Bilder), Diashow-Wechsel, Cache und Verhalten bei Serverfehlern, Setup-Retry, Diagnose-Schwärzung, API-Client gegen gemockte Fehlerantworten, keine Reload-Doppelung (HA 2026.12), Entity-ID-Umbenennung in place, eigener Bildausschnitt landet in der Kamera (per Pixel-Farbe geprüft, nur für eigenes Token und „Zuschneiden“, Cache erneuert sich nach Änderung), Manifest/Brand; Härtung: Bild über langsames Netz (echter Server, häppchenweise – alte Fassung schlägt fehl), abgeschnittenes JPEG, übergroße Antworten mit/ohne `Content-Length`, Antwort-Schema (Pflichtfelder, Typen, `bool` statt Zahl), fremde Antwort → Setup-Retry ohne ERROR-Log, Reparatur-Hinweise anlegen/entfernen, lokale vs. öffentliche Adressen, sechs gleichzeitige Kamera-Abrufe → ein Download, `camera_capabilities`, Attribute nicht im Recorder.
