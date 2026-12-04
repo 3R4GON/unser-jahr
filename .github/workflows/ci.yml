@@ -59,7 +59,8 @@ jobs:
         with:
           category: integration
           # brands: eigene Brand-Bilder liegen in custom_components/unser_jahr/brand (HA 2026.3+)
-          ignore: brands
+          # images: Screenshots in der README braucht nur der offizielle HACS-Katalog
+          ignore: brands images
 
   hassfest:
     name: hassfest
