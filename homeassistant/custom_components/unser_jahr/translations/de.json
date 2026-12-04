@@ -1,0 +1,143 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Unser Jahr verbinden",
+        "description": "Token erstellst du in Unser Jahr unter Konto → Home Assistant.",
+        "data": {
+          "url": "Adresse",
+          "token": "Token",
+          "verify_ssl": "Zertifikat prüfen"
+        },
+        "data_description": {
+          "url": "z. B. https://jahr.home.lan",
+          "verify_ssl": "Nur bei selbstsignierten Zertifikaten ausschalten.",
+          "token": "Beginnt mit „uj_“. Wird nur einmal angezeigt."
+        }
+      },
+      "group": {
+        "title": "Gruppe wählen",
+        "data": {
+          "group": "Gruppe"
+        },
+        "data_description": {
+          "group": "Eine Einrichtung pro Gruppe."
+        }
+      },
+      "reauth_confirm": {
+        "title": "Neues Token",
+        "description": "Das Token wurde widerrufen oder ist ungültig. Erstelle in Unser Jahr ein neues.",
+        "data": {
+          "token": "Token"
+        },
+        "data_description": {
+          "token": "Muss zum selben Konto gehören."
+        }
+      },
+      "reconfigure": {
+        "title": "Verbindung ändern",
+        "data": {
+          "url": "Adresse",
+          "token": "Token",
+          "verify_ssl": "Zertifikat prüfen"
+        },
+        "data_description": {
+          "url": "z. B. https://jahr.home.lan",
+          "verify_ssl": "Nur bei selbstsignierten Zertifikaten ausschalten.",
+          "token": "Beginnt mit „uj_“. Wird nur einmal angezeigt."
+        }
+      }
+    },
+    "error": {
+      "invalid_url": "Ungültige Adresse – nur http(s) ohne Zugangsdaten.",
+      "invalid_auth": "Token ungültig.",
+      "cannot_connect": "Unser Jahr ist nicht erreichbar.",
+      "no_groups": "Dieses Konto ist in keiner Gruppe."
+    },
+    "abort": {
+      "already_configured": "Diese Gruppe ist schon eingerichtet.",
+      "reauth_successful": "Token aktualisiert.",
+      "wrong_account": "Das Token gehört zu einem anderen Konto.",
+      "reconfigure_successful": "Verbindung geändert."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Diashow",
+        "data": {
+          "scope": "Bilder",
+          "interval": "Wechsel alle … Sekunden",
+          "width": "Breite",
+          "height": "Höhe",
+          "fit": "Anpassung",
+          "extras": "Auch Extrabilder zeigen"
+        },
+        "data_description": {
+          "width": "4″-Guition-Panel: 480 × 480",
+          "fit": "Zuschneiden füllt das Bild, Einpassen zeigt alles mit schwarzem Rand.",
+          "scope": "Welche Bilder die Diashow zeigt – immer nur aufgedeckte.",
+          "interval": "Wie oft die Diashow zum nächsten Bild wechselt.",
+          "height": "4″-Guition-Panel: 480",
+          "extras": "Neben den Hauptbildern auch bis zu drei Extras pro Monat."
+        }
+      }
+    }
+  },
+  "selector": {
+    "scope": {
+      "options": {
+        "year": "Dieses Jahr",
+        "month": "Dieser Monat",
+        "year_ago": "Vor einem Jahr",
+        "all": "Alle Jahre"
+      }
+    },
+    "fit": {
+      "options": {
+        "cover": "Zuschneiden",
+        "contain": "Einpassen"
+      }
+    }
+  },
+  "entity": {
+    "camera": {
+      "slideshow": {
+        "name": "Diashow"
+      },
+      "current": {
+        "name": "Bild des Monats"
+      }
+    },
+    "sensor": {
+      "days_left": {
+        "name": "Tage offen"
+      },
+      "year_count": {
+        "name": "Monate im Jahr"
+      },
+      "prompt": {
+        "name": "Frage des Monats"
+      }
+    },
+    "binary_sensor": {
+      "missing": {
+        "name": "Bild fehlt"
+      },
+      "others_uploaded": {
+        "name": "Partner hochgeladen"
+      },
+      "complete": {
+        "name": "Monat komplett"
+      }
+    }
+  },
+  "exceptions": {
+    "invalid_auth": {
+      "message": "Token ungültig oder widerrufen."
+    },
+    "update_failed": {
+      "message": "Unser Jahr nicht erreichbar: {error}"
+    }
+  }
+}

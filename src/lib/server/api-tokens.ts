@@ -115,6 +115,7 @@ export function haStatus(user: { id: string; name: string }, groupParam: string 
 
 	return {
 		user: user.name,
+		user_id: user.id,
 		year,
 		month,
 		month_name: monthName(month),

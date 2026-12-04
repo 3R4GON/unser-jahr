@@ -1,0 +1,12 @@
+{
+  "domain": "unser_jahr",
+  "name": "Unser Jahr",
+  "codeowners": [],
+  "config_flow": true,
+  "documentation": "https://github.com/DEIN-NAME/unser-jahr",
+  "integration_type": "service",
+  "iot_class": "local_polling",
+  "issue_tracker": "https://github.com/DEIN-NAME/unser-jahr/issues",
+  "requirements": [],
+  "version": "1.0.0"
+}

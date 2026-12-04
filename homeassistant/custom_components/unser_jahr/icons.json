@@ -1,0 +1,43 @@
+{
+  "entity": {
+    "camera": {
+      "slideshow": {
+        "default": "mdi:image-multiple"
+      },
+      "current": {
+        "default": "mdi:image"
+      }
+    },
+    "sensor": {
+      "days_left": {
+        "default": "mdi:calendar-clock"
+      },
+      "year_count": {
+        "default": "mdi:calendar-check"
+      },
+      "prompt": {
+        "default": "mdi:comment-question-outline"
+      }
+    },
+    "binary_sensor": {
+      "missing": {
+        "default": "mdi:camera-plus",
+        "state": {
+          "off": "mdi:camera-check"
+        }
+      },
+      "others_uploaded": {
+        "default": "mdi:heart-outline",
+        "state": {
+          "on": "mdi:heart"
+        }
+      },
+      "complete": {
+        "default": "mdi:checkbox-blank-outline",
+        "state": {
+          "on": "mdi:check-all"
+        }
+      }
+    }
+  }
+}

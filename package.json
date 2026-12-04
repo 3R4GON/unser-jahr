@@ -8,8 +8,9 @@
 		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
 		"db:generate": "drizzle-kit generate",
 		"start": "node build",
-		"test": "npm run build && node tests/e2e.mjs && node tests/notify.mjs && node tests/review.mjs && node tests/manage.mjs && node tests/couples.mjs && node tests/pentest-map.mjs",
-		"test:ui": "npm run build && node tests/ui.mjs"
+		"test": "npm run build && node tests/e2e.mjs && node tests/notify.mjs && node tests/review.mjs && node tests/manage.mjs && node tests/couples.mjs && node tests/pentest-map.mjs && node tests/pentest-ha.mjs",
+		"test:ui": "npm run build && node tests/ui.mjs",
+		"test:ha": "npm run build && cd homeassistant && python -m pytest -q"
 	},
 	"license": "MIT",
 	"devDependencies": {

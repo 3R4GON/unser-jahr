@@ -1,0 +1,197 @@
+"""Tests für Einrichtung, Entitäten, Kameras und Diagnose."""
+
+from __future__ import annotations
+
+import json
+from typing import Any
+from unittest.mock import patch
+
+from homeassistant.components.camera import async_get_image
+from homeassistant.config_entries import SOURCE_REAUTH, ConfigEntryState
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er
+from homeassistant.setup import async_setup_component
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+from custom_components.unser_jahr.const import (
+    CONF_GROUP,
+    CONF_TOKEN,
+    CONF_URL,
+    CONF_VERIFY_SSL,
+    DOMAIN,
+    OPT_EXTRAS,
+    OPT_FIT,
+    OPT_HEIGHT,
+    OPT_INTERVAL,
+    OPT_SCOPE,
+    OPT_WIDTH,
+)
+from custom_components.unser_jahr.diagnostics import async_get_config_entry_diagnostics
+
+
+async def _group_id(hass: HomeAssistant, server: dict[str, Any], who: str, name: str) -> tuple[str, str]:
+    from homeassistant.helpers.aiohttp_client import async_get_clientsession  # noqa: PLC0415
+
+    from custom_components.unser_jahr.api import UnserJahrApi  # noqa: PLC0415
+
+    status = await UnserJahrApi(async_get_clientsession(hass), server["base"], server[who]).status()
+    group = next(g for g in status["groups"] if g["name"] == name)
+    return status["user_id"], group["id"]
+
+
+async def _setup(
+    hass: HomeAssistant,
+    server: dict[str, Any],
+    *,
+    who: str = "chris",
+    group: str = "Wir zwei",
+    options: dict | None = None,
+    token: str | None = None,
+) -> MockConfigEntry:
+    user_id, gid = await _group_id(hass, server, who, group)
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title=group,
+        unique_id=f"{user_id}_{gid}",
+        data={CONF_URL: server["base"], CONF_TOKEN: token or server[who], CONF_VERIFY_SSL: True, CONF_GROUP: gid},
+        options=options or {},
+    )
+    entry.add_to_hass(hass)
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    return entry
+
+
+def _entity(hass: HomeAssistant, entry: MockConfigEntry, platform: str, key: str) -> str:
+    entity_id = er.async_get(hass).async_get_entity_id(platform, DOMAIN, f"{entry.unique_id}_{key}")
+    assert entity_id, f"{platform}.{key} fehlt"
+    return entity_id
+
+
+def _jpeg_size(data: bytes) -> tuple[int, int, int]:
+    """(Breite, Höhe, SOF-Marker) aus einem JPEG lesen."""
+    i = 2
+    while i < len(data) - 9:
+        marker, length = data[i + 1], int.from_bytes(data[i + 2 : i + 4])
+        if 0xC0 <= marker <= 0xCF and marker not in (0xC4, 0xC8, 0xCC):
+            return int.from_bytes(data[i + 7 : i + 9]), int.from_bytes(data[i + 5 : i + 7]), marker
+        i += 2 + length
+    raise AssertionError("kein SOF")
+
+
+async def test_setup_entities_and_states(hass: HomeAssistant, uj_server: dict[str, Any]) -> None:
+    entry = await _setup(hass, uj_server)
+    assert entry.state is ConfigEntryState.LOADED
+    assert hass.states.get(_entity(hass, entry, "binary_sensor", "missing")).state == "off"
+    assert hass.states.get(_entity(hass, entry, "binary_sensor", "others_uploaded")).state == "on"
+    assert hass.states.get(_entity(hass, entry, "binary_sensor", "complete")).state == "on"
+    days = hass.states.get(_entity(hass, entry, "sensor", "days_left"))
+    assert int(days.state) >= 0
+    assert days.attributes["unit_of_measurement"] == "d"
+    assert int(hass.states.get(_entity(hass, entry, "sensor", "year_count")).state) >= 1
+    assert hass.states.get(_entity(hass, entry, "sensor", "prompt")).state.endswith("?")
+    # Gerät + Namen aus Übersetzungen
+    slideshow = hass.states.get(_entity(hass, entry, "camera", "slideshow"))
+    assert slideshow.attributes["friendly_name"].endswith("Slideshow")
+    assert slideshow.attributes["count"] >= 2
+
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    assert entry.state is ConfigEntryState.NOT_LOADED
+
+
+async def test_cameras_deliver_baseline_jpeg_without_hidden_photos(hass: HomeAssistant, uj_server: dict[str, Any]) -> None:
+    entry = await _setup(hass, uj_server)
+    coordinator = entry.runtime_data
+    ids = {p["id"] for p in coordinator.data["slideshow"]}
+    assert uj_server["hiddenPhoto"] not in ids, "verdecktes Bild in der Diashow"
+
+    for key in ("slideshow", "current"):
+        image = await async_get_image(hass, _entity(hass, entry, "camera", key))
+        assert image.content_type == "image/jpeg"
+        w, h, sof = _jpeg_size(image.content)
+        assert (w, h) == (480, 480), "Standard für das 4″-Guition-Panel"
+        assert sof == 0xC0, "Baseline-JPEG (ESP32 kann kein Progressive)"
+        assert b"Exif" not in image.content[:2000]
+
+    current = hass.states.get(_entity(hass, entry, "camera", "current"))
+    assert current.attributes["month"] == uj_server["month"]
+    assert current.attributes["year"] == uj_server["year"]
+
+
+async def test_slideshow_rotates_with_interval(hass: HomeAssistant, uj_server: dict[str, Any]) -> None:
+    entry = await _setup(hass, uj_server, options={OPT_INTERVAL: 60})
+    cam = _entity(hass, entry, "camera", "slideshow")
+    seen = set()
+    for slot in range(4):
+        with patch("custom_components.unser_jahr.camera.time.time", return_value=60 * slot + 1):
+            img = await async_get_image(hass, cam)
+            state_cam = hass.data["camera"].get_entity(cam)
+            seen.add((state_cam.extra_state_attributes["position"], img.content[-64:]))
+    assert len({p for p, _ in seen}) >= 2, "Diashow wechselt nicht"
+
+
+async def test_options_change_size_and_scope(hass: HomeAssistant, uj_server: dict[str, Any]) -> None:
+    entry = await _setup(
+        hass, uj_server, options={OPT_SCOPE: "all", OPT_INTERVAL: 30, OPT_WIDTH: 320, OPT_HEIGHT: 240, OPT_FIT: "contain", OPT_EXTRAS: True}
+    )
+    image = await async_get_image(hass, _entity(hass, entry, "camera", "slideshow"))
+    assert _jpeg_size(image.content)[:2] == (320, 240)
+    assert uj_server["hiddenPhoto"] not in {p["id"] for p in entry.runtime_data.data["slideshow"]}
+
+
+async def test_sam_sees_own_hidden_month(hass: HomeAssistant, uj_server: dict[str, Any]) -> None:
+    entry = await _setup(hass, uj_server, who="sam", options={OPT_SCOPE: "all"})
+    assert uj_server["hiddenPhoto"] in {p["id"] for p in entry.runtime_data.data["slideshow"]}
+
+
+async def test_invalid_token_starts_reauth(hass: HomeAssistant, uj_server: dict[str, Any]) -> None:
+    entry = await _setup(hass, uj_server, token="uj_widerrufenwiderrufenwiderrufen123")  # noqa: S106
+    assert entry.state is ConfigEntryState.SETUP_ERROR
+    flows = hass.config_entries.flow.async_progress_by_handler(DOMAIN)
+    assert any(f["context"]["source"] == SOURCE_REAUTH for f in flows)
+
+
+async def test_server_unreachable_retries(hass: HomeAssistant, uj_server: dict[str, Any]) -> None:
+    user_id, gid = await _group_id(hass, uj_server, "chris", "Wir zwei")
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id=f"{user_id}_{gid}",
+        data={CONF_URL: "http://127.0.0.1:1", CONF_TOKEN: uj_server["chris"], CONF_VERIFY_SSL: True, CONF_GROUP: gid},
+    )
+    entry.add_to_hass(hass)
+    await hass.config_entries.async_setup(entry.entry_id)
+    assert entry.state is ConfigEntryState.SETUP_RETRY
+
+
+async def test_diagnostics_redacts_secrets_and_content(hass: HomeAssistant, uj_server: dict[str, Any]) -> None:
+    assert await async_setup_component(hass, "diagnostics", {})
+    entry = await _setup(hass, uj_server)
+    diag = await async_get_config_entry_diagnostics(hass, entry)
+    raw = json.dumps(diag)
+    for secret in (uj_server["chris"], uj_server["base"], "Chris", "Sam", "Wir zwei"):
+        assert secret not in raw, f"{secret} nicht geschwärzt"
+    assert diag["entry"][CONF_TOKEN] == "**REDACTED**"
+
+
+async def test_group_without_photos_cameras_unavailable(hass: HomeAssistant, uj_server: dict[str, Any]) -> None:
+    entry = await _setup(hass, uj_server, group="Familie")
+    for key in ("slideshow", "current"):
+        assert hass.states.get(_entity(hass, entry, "camera", key)).state == "unavailable"
+    assert hass.states.get(_entity(hass, entry, "binary_sensor", "missing")).state == "on"
+    assert hass.states.get(_entity(hass, entry, "binary_sensor", "others_uploaded")).state == "off"
+
+
+async def test_camera_caches_and_survives_server_errors(hass: HomeAssistant, uj_server: dict[str, Any]) -> None:
+    entry = await _setup(hass, uj_server)
+    cam = _entity(hass, entry, "camera", "current")
+    first = await async_get_image(hass, cam)
+    api = entry.runtime_data.api
+    with patch.object(api, "photo", side_effect=AssertionError("darf nicht erneut laden")):
+        assert (await async_get_image(hass, cam)).content == first.content, "Cache nicht benutzt"
+    # anderes Bild + Server-Fehler → letztes Bild bleibt stehen
+    entity = hass.data["camera"].get_entity(cam)
+    entity._cache = ("anderes", first.content)
+    from custom_components.unser_jahr.api import UnserJahrError  # noqa: PLC0415
+
+    with patch.object(api, "photo", side_effect=UnserJahrError("weg")):
+        assert (await async_get_image(hass, cam)).content == first.content

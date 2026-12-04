@@ -1,0 +1,143 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect Unser Jahr",
+        "description": "Create a token in Unser Jahr under Konto → Home Assistant.",
+        "data": {
+          "url": "Address",
+          "token": "Token",
+          "verify_ssl": "Verify certificate"
+        },
+        "data_description": {
+          "url": "e.g. https://jahr.home.lan",
+          "verify_ssl": "Only disable for self-signed certificates.",
+          "token": "Starts with “uj_”. Shown only once."
+        }
+      },
+      "group": {
+        "title": "Choose group",
+        "data": {
+          "group": "Group"
+        },
+        "data_description": {
+          "group": "One entry per group."
+        }
+      },
+      "reauth_confirm": {
+        "title": "New token",
+        "description": "The token was revoked or is invalid. Create a new one in Unser Jahr.",
+        "data": {
+          "token": "Token"
+        },
+        "data_description": {
+          "token": "Must belong to the same account."
+        }
+      },
+      "reconfigure": {
+        "title": "Change connection",
+        "data": {
+          "url": "Address",
+          "token": "Token",
+          "verify_ssl": "Verify certificate"
+        },
+        "data_description": {
+          "url": "e.g. https://jahr.home.lan",
+          "verify_ssl": "Only disable for self-signed certificates.",
+          "token": "Starts with “uj_”. Shown only once."
+        }
+      }
+    },
+    "error": {
+      "invalid_url": "Invalid address – http(s) only, no credentials.",
+      "invalid_auth": "Invalid token.",
+      "cannot_connect": "Cannot reach Unser Jahr.",
+      "no_groups": "This account is not in any group."
+    },
+    "abort": {
+      "already_configured": "This group is already configured.",
+      "reauth_successful": "Token updated.",
+      "wrong_account": "The token belongs to a different account.",
+      "reconfigure_successful": "Connection updated."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Slideshow",
+        "data": {
+          "scope": "Photos",
+          "interval": "Change every … seconds",
+          "width": "Width",
+          "height": "Height",
+          "fit": "Fit",
+          "extras": "Include extra photos"
+        },
+        "data_description": {
+          "width": "4″ Guition panel: 480 × 480",
+          "fit": "Crop fills the frame, fit shows everything with black borders.",
+          "scope": "Which photos the slideshow shows – only revealed ones.",
+          "interval": "How often the slideshow moves on.",
+          "height": "4″ Guition panel: 480",
+          "extras": "Also up to three extra photos per month."
+        }
+      }
+    }
+  },
+  "selector": {
+    "scope": {
+      "options": {
+        "year": "This year",
+        "month": "This month",
+        "year_ago": "A year ago",
+        "all": "All years"
+      }
+    },
+    "fit": {
+      "options": {
+        "cover": "Crop",
+        "contain": "Fit"
+      }
+    }
+  },
+  "entity": {
+    "camera": {
+      "slideshow": {
+        "name": "Slideshow"
+      },
+      "current": {
+        "name": "Photo of the month"
+      }
+    },
+    "sensor": {
+      "days_left": {
+        "name": "Days left"
+      },
+      "year_count": {
+        "name": "Months this year"
+      },
+      "prompt": {
+        "name": "Question of the month"
+      }
+    },
+    "binary_sensor": {
+      "missing": {
+        "name": "Photo missing"
+      },
+      "others_uploaded": {
+        "name": "Partner uploaded"
+      },
+      "complete": {
+        "name": "Month complete"
+      }
+    }
+  },
+  "exceptions": {
+    "invalid_auth": {
+      "message": "Token invalid or revoked."
+    },
+    "update_failed": {
+      "message": "Cannot reach Unser Jahr: {error}"
+    }
+  }
+}

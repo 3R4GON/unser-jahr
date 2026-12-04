@@ -154,6 +154,12 @@ try {
 
 	console.log('\nJahresrückblick fertig');
 	await t.test('im Januar erst, wenn alle ihr Dezember-Bild haben …', async () => {
+		// Im Dezember hat der „Vor einem Jahr“-Test schon Sams Dezember angelegt → für diesen Test entfernen
+		const samDec = srv.one("select e.id from entries e join users u on u.id=e.user_id where u.name='Sam' and e.year=? and e.month=12", Y - 1);
+		if (samDec) eq((await chris.action(`/g/${gid}/${Y - 1}/12?/remove`, { entryId: samDec.id })).type, 'success');
+		// Sam braucht mindestens ein Bild im Vorjahr (außer Dezember)
+		if (!srv.one("select e.id from entries e join users u on u.id=e.user_id where u.name='Sam' and e.year=? and e.month=6", Y - 1))
+			eq((await sam.action(`/g/${gid}/${Y - 1}/6?/upload`, upload())).type, 'success');
 		await chris.action(`/g/${gid}/${Y - 1}/12?/upload`, upload());
 		await runScheduler(new Date(Y, 0, 2, 19, 0));
 		eq(inbox('chris', 'review').length + inbox('sam', 'review').length, 0);
@@ -215,7 +221,7 @@ try {
 	await t.test('Status: richtige Werte, keine Inhalte', async () => {
 		const r = await ha(token);
 		eq(r.status, 200);
-		eq(r.headers.get('cache-control'), 'no-store');
+		eq(r.headers.get('cache-control'), 'private, no-store');
 		const j = await r.json();
 		eq(j.user, 'Chris');
 		eq(j.group, 'Wir zwei');

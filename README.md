@@ -2,7 +2,7 @@
 
 Self-hosted Jahresrückblick für Pärchen und Freundesgruppen: Jede:r lädt pro Monat ein Bild hoch (plus bis zu 3 Extras). Die Bilder der anderen werden erst sichtbar, wenn man selbst für den Monat hochgeladen hat.
 
-**Stand: Meilenstein 7.** Login (lokal + OIDC), Gruppen und Gruppenverwaltung, Papierkorb, Einladungen, Upload inkl. HEIC, Jahres- und Monatsansicht, Detail-Overlay am Desktop, Lightbox, Reaktionen und Kommentare, Erinnerungen über ntfy, Gotify, E-Mail, Webhook und Web Push, Jahresrückblick als Story und PDF, installierbar als App (PWA), Frage des Monats, Pärchen-Nachrichten, Home-Assistant-API, Karte des Jahres und Wandkalender.
+**Stand: Meilenstein 8.** Login (lokal + OIDC), Gruppen und Gruppenverwaltung, Papierkorb, Einladungen, Upload inkl. HEIC, Jahres- und Monatsansicht, Detail-Overlay am Desktop, Lightbox, Reaktionen und Kommentare, Erinnerungen über ntfy, Gotify, E-Mail, Webhook und Web Push, Jahresrückblick als Story und PDF, installierbar als App (PWA), Frage des Monats, Pärchen-Nachrichten, Home-Assistant-API, Karte des Jahres, Wandkalender und Home-Assistant-Integration mit Bildern (z. B. für Tessera-Displays).
 
 ## Schnellstart (Docker)
 
@@ -160,21 +160,19 @@ Jede Person wählt unter **Konto → Benachrichtigungen**, welche Nachrichten si
 
 ## Home Assistant
 
-Unter **Konto → Home Assistant** ein Token erstellen. Damit liefert `GET /api/ha/status` (Header `Authorization: Bearer uj_…`) den Monatsstatus:
+**Empfohlen: die Integration** in [`homeassistant/`](homeassistant/README.md) – Einrichtung per Oberfläche (Adresse + Token), mit Kameras für eure Bilder (Diashow, Bild des Monats) und Sensoren. Die Kameras lassen sich z. B. mit **Tessera** als Kachel auf einem Guition-Touchscreen anzeigen; Standardgröße 480 × 480 passt zum 4″-Panel.
 
-```json
-{
-  "user": "Chris", "year": 2026, "month": 11, "month_name": "November", "days_left": 8,
-  "group": "Wir zwei", "missing": true, "others_uploaded": true, "complete": false,
-  "year_count": 10, "prompt": "Was hat euch diesen Monat zum Lachen gebracht?",
-  "url": "https://jahr.home.lan/g/…/2026/11", "missing_groups": ["Wir zwei"],
-  "groups": [{ "name": "Wir zwei", "uploaded": false, "members": [{ "name": "Sam", "uploaded": true }], "year_missing_months": [11], "last_month_complete": true }]
-}
-```
+Grundlage ist eine Lese-API mit Token (**Konto → Home Assistant**, Header `Authorization: Bearer uj_…`):
 
-- Die Kurzfelder oben gelten für die älteste Gruppe oder die mit `?group=Name` gewählte.
-- Bilder, Titel und Notizen sind über die API nicht abrufbar. Tokens werden nur gehasht gespeichert, max. 5 pro Person, jederzeit widerrufbar. Ungültige Tokens sind auf 20 Versuche in 15 Minuten pro IP begrenzt.
-- **Fertiges Paket:** [`homeassistant/unser_jahr.yaml`](homeassistant/unser_jahr.yaml) mit REST-Sensoren (`binary_sensor.unser_jahr_bild_fehlt`, `binary_sensor.unser_jahr_partner_hochgeladen`, `binary_sensor.unser_jahr_monat_komplett`, `sensor.unser_jahr_tage_offen`, `sensor.unser_jahr_monate`) und zwei Beispiel-Automationen: Erinnerung um 20 Uhr in den letzten Tagen und eine Lampe, die kurz aufleuchtet, wenn der Partner hochgeladen hat.
+| Endpunkt | Inhalt |
+| --- | --- |
+| `GET /api/ha/status?group=` | Monatsstatus: Tage übrig, eigenes Bild fehlt, andere hochgeladen, komplett, Jahresstand, Frage, Mitglieder |
+| `GET /api/ha/photos?scope=year\|month\|year_ago\|all&group=&extras=1` | Liste der aufgedeckten Bilder (ID, Monat, Person, Titel) |
+| `GET /api/ha/photo/<id>?w=480&h=480&fit=cover\|contain&bg=000000` | Bild als Baseline-JPEG (32–1280 px), ohne Metadaten |
+
+- Aufdecken-Regel wie in der App; verdeckte, fremde und unbekannte Bilder antworten gleich (404).
+- Tokens werden nur gehasht gespeichert, max. 5 pro Person, jederzeit widerrufbar; kein Zugriff per Sitzungscookie. Ungültige Tokens: 20 Versuche in 15 Minuten pro IP. Bilder: 1200 pro 10 Minuten und Person, höchstens 3 Umrechnungen gleichzeitig.
+- **Ohne Integration:** [`homeassistant/unser_jahr.yaml`](homeassistant/unser_jahr.yaml) als Paket mit REST-Sensoren und zwei Beispiel-Automationen (nur Sensoren, keine Bilder).
 
 ## Erinnerungen
 
@@ -210,7 +208,7 @@ Jeder Kanal hat einen **Test**-Button. Erinnert wird `REMINDER_DAYS_BEFORE` Tage
 ## Tests
 
 ```bash
-npm test          # Build + tests/e2e.mjs (Sicherheit & Funktion) + tests/notify.mjs (Kanäle & Erinnerungen) + tests/review.mjs (Story, PDF, PWA) + tests/manage.mjs (Verwaltung) + tests/couples.mjs (Pärchen-Funktionen, Home Assistant) + tests/pentest-map.mjs (Karte, Kacheln, Kalender)
+npm test          # Build + tests/e2e.mjs (Sicherheit & Funktion) + tests/notify.mjs (Kanäle & Erinnerungen) + tests/review.mjs (Story, PDF, PWA) + tests/manage.mjs (Verwaltung) + tests/couples.mjs (Pärchen-Funktionen, Home Assistant) + tests/pentest-map.mjs (Karte, Kacheln, Kalender) + tests/pentest-ha.mjs (Bild-API für Home Assistant)
 npm run test:ui   # Build + tests/ui.mjs (Barrierefreiheit & Bedienung im Browser, braucht Chrome/Chromium; Pfad über CHROME_PATH)
 ```
 
@@ -222,6 +220,8 @@ Alle Suites starten einen eigenen Server mit temporären Daten:
 - **manage.mjs** (26 Tests): Rollen und Letzter-Admin-Schutz, Entfernen/Verlassen inkl. sofortigem Zugriffsverlust, Papierkorb (keine Inhalte sichtbar, Wiederherstellen mit Dateien, Reaktionen und Kommentaren, Konflikte, automatisches Aufräumen), Passwort-Reset per Mail (keine Enumeration, gehashtes Token, einmalig, Ablauf, Rate-Limit, Sitzungen beendet), Admin-Link nur für Instanz-Admin, Notfall-Skript, Account löschen (Dateien weg, Admin-Übergabe), „Vor einem Jahr“ nur wenn aufgedeckt, Gruppe löschen
 - **couples.mjs** (20 Tests): Monatsfrage (gleich für alle, gespeichert, abschaltbar, in der Erinnerung), „… hat hochgeladen“ an Webhook-Senke (ohne Inhalt, gebündelt, nicht nach Entfernen, abbestellbar), „Vor einem Jahr“ und Jahresrückblick-Nachricht mit fester Testzeit (Zeitfenster, keine Doppelten, Opt-out), Home-Assistant-API (401 ohne Token, kein Cookie-Zugriff, Token nur gehasht, keine Inhalte, nur eigene Gruppen, Widerruf, Limits)
 - **pentest-map.mjs** (23 Tests): Ort aus EXIF und Nachtrag, kein Ort in Vorschaubildern und PDF-Bildern, Aufdecken-Regel auf Karte, `__data.json`, Jahres-PDF und Kalender (verdecktes Bild per Farbe im PDF gesucht), Zugriff Fremder/Abgemeldeter, XSS über Titel im Karten-Popup, keine externen Requests im Browser; Kachel-Proxy: Auth, Pfad-/Zahlen-Manipulation, nur feste Upstream-URL, bösartiger Kachel-Server (HTML als PNG, 3 MB, Weiterleitung auf Metadaten-IP), Cache, Limits, abgeschaltete Karte; Kalender: nur POST, CSRF, Eingabeprüfung inkl. `__proto__`/`constructor`, Header-Injection im Dateinamen, Rate-Limit
+- **pentest-ha.mjs** (11 Tests): Bild-API ohne/mit falschem Token und per Cookie, Aufdecken-Regel in Liste und Bild, keine Ortsdaten/Pfade in der Liste, gleiche 404-Antwort für verdeckt/fremd/unbekannt, manipulierte IDs (Pfade, Prototyp-Namen, SQL) und Parameter, Baseline-JPEG ohne EXIF/GPS, parallele Abrufe, entferntes Mitglied, widerrufenes Token, Rate-Limit
+- **Home-Assistant-Integration** (`npm run test:ha`, Python): 43 Tests mit dem offiziellen HA-Testframework gegen einen echten Server, 99 % Abdeckung – siehe [`homeassistant/README.md`](homeassistant/README.md)
 - **ui.mjs** (68 Tests): axe-core auf allen Seiten (Desktop + Handy, Overlay, Lightbox, Story), kein horizontales Scrollen von 320 bis 1440 px, Touch-Ziele, reine Tastaturbedienung, Fokus-Rückgabe nach dem Overlay, Größenprüfung vor dem Upload, „Bewegung reduzieren“, Story-Steuerung (Tastatur, Tippen, Autoplay), Installierbarkeit laut Chrome, Offline-Seite über den Service Worker, Gruppen-Einstellungen mit Papierkorb und Gefahrenzone, Passwort-Seiten, Karte und Wandkalender, Konsolenfehler
 
 ## Entwicklung
@@ -241,5 +241,6 @@ Stack: SvelteKit 3 (adapter-node 6, Vite 8), Svelte 5, TypeScript 6, SQLite (bet
 - **M3:** ✅ Reaktionen und Kommentare, Erinnerungen 7 Tage vor Monatsende (ntfy, Gotify, E-Mail, Webhook, Web Push)
 - **M4:** ✅ Jahresend-Story, PDF-Export, PWA
 - **M5:** ✅ Gruppen verwalten, Papierkorb, Passwort vergessen, Account löschen, „Vor einem Jahr“
+- **M8:** ✅ Home-Assistant-Integration (Kameras für Tessera/Guition, Sensoren, Config-/Reauth-/Reconfigure-Flow), Bild-API, Pentests
 - **M7:** ✅ Karte des Jahres, Wandkalender, Pentests dazu
 - **M6:** ✅ Pärchen-Funktionen (Frage des Monats, „… hat hochgeladen“, Vor-einem-Jahr- und Jahresrückblick-Nachricht), Home-Assistant-API
