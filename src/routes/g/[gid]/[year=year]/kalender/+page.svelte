@@ -1,4 +1,5 @@
 <script lang="ts">
+	import SubpageHeader from '#lib/components/SubpageHeader.svelte';
 	import { onMount } from 'svelte';
 	import Icon from '#lib/Icon.svelte';
 	import { monthName } from '#lib/months.ts';
@@ -52,13 +53,9 @@
 <svelte:head><title>Wandkalender · {data.group.name}</title></svelte:head>
 
 <div class="page">
-	<header class="top">
-		<a class="btn icon-btn" href={`/g/${data.group.id}/${data.year}`} aria-label={`Zurück zu ${data.year}`}><Icon name="left" /></a>
-		<div>
-			<h1>Wandkalender</h1>
-			<p class="muted">Eure Bilder aus {data.year} als Kalender – zum Ausdrucken oder für die Druckerei.</p>
-		</div>
-	</header>
+	<SubpageHeader back={`/g/${data.group.id}/${data.year}`} backLabel={`Zurück zu ${data.year}`} title="Wandkalender">
+		<p class="muted">Eure Bilder aus {data.year} als Kalender – zum Ausdrucken oder für die Druckerei.</p>
+	</SubpageHeader>
 
 	<section class="card" aria-labelledby="preview-h">
 		<h2 id="preview-h">Diese Bilder kommen hinein</h2>
@@ -161,18 +158,6 @@
 		display: flex;
 		flex-direction: column;
 		gap: 16px;
-	}
-	.top {
-		display: flex;
-		align-items: flex-start;
-		gap: 12px;
-	}
-	h1 {
-		margin: 0;
-		font-size: clamp(24px, 5vw, 34px);
-	}
-	.top p {
-		margin: 4px 0 0;
 	}
 	h2 {
 		margin: 0 0 12px;

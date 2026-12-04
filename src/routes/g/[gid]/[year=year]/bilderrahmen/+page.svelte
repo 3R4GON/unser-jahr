@@ -1,7 +1,7 @@
 <script lang="ts">
+	import SubpageHeader from '#lib/components/SubpageHeader.svelte';
 	import { enhance } from '$app/forms';
 	import { goto } from '$app/navigation';
-	import Icon from '#lib/Icon.svelte';
 	import CropEditor from '#lib/components/CropEditor.svelte';
 	import { monthName } from '#lib/months.ts';
 	import { centeredCrop, type CropRect } from '#lib/frames.ts';
@@ -43,13 +43,9 @@
 <svelte:head><title>Bilderrahmen · {data.group.name}</title></svelte:head>
 
 <div class="page">
-	<header class="top">
-		<a class="btn icon-btn" href={`/g/${data.group.id}/${data.year}`} aria-label={`Zurück zu ${data.year}`}><Icon name="left" /></a>
-		<div>
-			<h1>Bilderrahmen</h1>
-			<p class="muted">So zeigen Home Assistant und Tessera eure Bilder. Lege fest, welcher Teil zu sehen ist – sonst wählt Unser Jahr den Ausschnitt automatisch.</p>
-		</div>
-	</header>
+	<SubpageHeader back={`/g/${data.group.id}/${data.year}`} backLabel={`Zurück zu ${data.year}`} title="Bilderrahmen">
+		<p class="muted">So zeigen Home Assistant und Tessera eure Bilder. Lege fest, welcher Teil zu sehen ist – sonst wählt Unser Jahr den Ausschnitt automatisch.</p>
+	</SubpageHeader>
 
 	<label class="field format">
 		Display
@@ -135,22 +131,6 @@
 		display: flex;
 		flex-direction: column;
 		gap: 16px;
-	}
-	.top {
-		display: flex;
-		align-items: flex-start;
-		gap: 12px;
-	}
-	/* sonst drückt der lange Text den Zurück-Knopf auf dem Handy zusammen */
-	.top > .icon-btn {
-		flex: none;
-	}
-	h1 {
-		margin: 0;
-		font-size: clamp(24px, 5vw, 34px);
-	}
-	.top p {
-		margin: 4px 0 0;
 	}
 	.format {
 		max-width: 320px;

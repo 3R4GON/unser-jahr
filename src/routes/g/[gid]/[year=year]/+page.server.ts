@@ -1,4 +1,3 @@
-import { error } from '@sveltejs/kit';
 import { and, asc, eq } from 'drizzle-orm';
 import { db, schema } from '#lib/server/db/index.ts';
 import { groupMembers, requireGroup } from '#lib/server/access.ts';
@@ -16,7 +15,6 @@ export type Tile = {
 
 export const load: PageServerLoad = ({ params, locals }) => {
 	const year = Number(params.year);
-	if (year < 1970 || year > 9999) error(404, 'Jahr ungültig.');
 	const me = locals.user!;
 	const { group } = requireGroup(params.gid, me);
 	const members = groupMembers(group.id);

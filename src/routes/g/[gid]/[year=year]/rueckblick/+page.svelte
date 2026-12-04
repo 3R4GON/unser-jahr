@@ -111,7 +111,7 @@
 
 <div class="story" role="region" aria-roledescription="Diashow" aria-label={`Rückblick ${r.year}, ${r.group.name}`}>
 	<div class="bars" aria-hidden="true">
-		{#each slides as s, i (i)}
+		{#each slides as _, i (i)}
 			<span class="bar"><span class="fill" style:transform={`scaleX(${i < current ? 1 : i === current ? progress : 0})`}></span></span>
 		{/each}
 	</div>

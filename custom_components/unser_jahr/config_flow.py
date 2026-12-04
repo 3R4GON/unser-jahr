@@ -38,6 +38,14 @@ from .const import (
 )
 
 TOKEN_SELECTOR = selector.TextSelector(selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD))
+# Einrichten und Neu konfigurieren fragen dasselbe ab
+CONNECTION_SCHEMA = vol.Schema(
+    {
+        vol.Required(CONF_URL): selector.TextSelector(selector.TextSelectorConfig(type=selector.TextSelectorType.URL)),
+        vol.Required(CONF_TOKEN): TOKEN_SELECTOR,
+        vol.Required(CONF_VERIFY_SSL, default=True): bool,
+    }
+)
 
 
 async def _validate(hass: HomeAssistant, url: str, token: str, verify_ssl: bool) -> tuple[str, dict[str, Any]]:
@@ -89,13 +97,7 @@ class UnserJahrConfigFlow(ConfigFlow, domain=DOMAIN):
         return self.async_show_form(
             step_id="user",
             data_schema=self.add_suggested_values_to_schema(
-                vol.Schema(  # type: ignore[arg-type,unused-ignore]  # voluptuous ↔ probatio (HA 2026.9+)
-                    {
-                        vol.Required(CONF_URL): selector.TextSelector(selector.TextSelectorConfig(type=selector.TextSelectorType.URL)),
-                        vol.Required(CONF_TOKEN): TOKEN_SELECTOR,
-                        vol.Required(CONF_VERIFY_SSL, default=True): bool,
-                    }
-                ),
+                CONNECTION_SCHEMA,  # type: ignore[arg-type,unused-ignore]  # voluptuous ↔ probatio (HA 2026.9+)
                 {k: v for k, v in (user_input or {}).items() if k != CONF_TOKEN},
             ),
             errors=errors,
@@ -163,13 +165,7 @@ class UnserJahrConfigFlow(ConfigFlow, domain=DOMAIN):
         return self.async_show_form(
             step_id="reconfigure",
             data_schema=self.add_suggested_values_to_schema(
-                vol.Schema(  # type: ignore[arg-type,unused-ignore]  # voluptuous ↔ probatio (HA 2026.9+)
-                    {
-                        vol.Required(CONF_URL): selector.TextSelector(selector.TextSelectorConfig(type=selector.TextSelectorType.URL)),
-                        vol.Required(CONF_TOKEN): TOKEN_SELECTOR,
-                        vol.Required(CONF_VERIFY_SSL): bool,
-                    }
-                ),
+                CONNECTION_SCHEMA,  # type: ignore[arg-type,unused-ignore]
                 {CONF_URL: entry.data[CONF_URL], CONF_VERIFY_SSL: entry.data[CONF_VERIFY_SSL]},
             ),
             errors=errors,

@@ -5,7 +5,7 @@ import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = ({ params, locals }) => {
 	const year = Number(params.year);
-	if (year < 1970 || year > 9998) error(404, 'Jahr ungültig.');
+	if (year > 9998) error(404, 'Jahr ungültig.'); // Kalender ist fürs Folgejahr
 	const me = locals.user!;
 	const { group } = requireGroup(params.gid, me);
 	const both = loadCalendarPhotos(group, year, me, 'beide');

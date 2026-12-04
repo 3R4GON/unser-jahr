@@ -51,8 +51,9 @@ export function deleteCrop(userId: string, photoId: string, aw: number, ah: numb
 }
 
 /** Eigene Ausschnitte für mehrere Fotos in einem Format */
+/** Eigene Ausschnitte für ein Format, mit Änderungszeitpunkt (ms) */
 export function cropsFor(userId: string, photoIds: string[], aw: number, ah: number) {
-	if (!photoIds.length) return new Map<string, CropRect>();
+	if (!photoIds.length) return new Map<string, { rect: CropRect; at: number }>();
 	const [a, b] = aspectOf(aw, ah);
 	const rows = db
 		.select()
@@ -66,7 +67,7 @@ export function cropsFor(userId: string, photoIds: string[], aw: number, ah: num
 			)
 		)
 		.all();
-	return new Map(rows.map((r) => [r.photoId, { x: r.x, y: r.y, w: r.w, h: r.h }]));
+	return new Map(rows.map((r) => [r.photoId, { rect: { x: r.x, y: r.y, w: r.w, h: r.h }, at: r.updatedAt.getTime() }]));
 }
 
 /** Passender Ausschnitt für eine Ausgabegröße (Seitenverhältnis ±1,5 %) */

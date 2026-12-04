@@ -1,7 +1,6 @@
 import crypto from 'node:crypto';
 import { and, asc, eq, inArray } from 'drizzle-orm';
 import { db, schema } from './db';
-import { newId } from './auth';
 import { groupsOf, groupMembers } from './access';
 import { config } from './config';
 import { promptFor } from './prompts';

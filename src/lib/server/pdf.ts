@@ -11,14 +11,24 @@ import { drawPlacesLegend, drawPlacesMap } from './pdf-map';
 const require = createRequire(import.meta.url);
 const font = (pkg: string, file: string) => fs.readFileSync(require.resolve(`${pkg}/files/${file}`));
 let fonts: Record<'sans' | 'sansBold' | 'hand' | 'handBold', Buffer> | null = null;
-export function loadFonts() {
+
+/** Neues PDF mit den App-Schriften; `done` liefert den Buffer nach `doc.end()`. */
+export function createPdf(size: PDFKit.PDFDocumentOptions['size'], title: string, margin = 0) {
 	fonts ??= {
 		sans: font('@fontsource/dm-sans', 'dm-sans-latin-400-normal.woff'),
 		sansBold: font('@fontsource/dm-sans', 'dm-sans-latin-700-normal.woff'),
 		hand: font('@fontsource/caveat', 'caveat-latin-500-normal.woff'),
 		handBold: font('@fontsource/caveat', 'caveat-latin-700-normal.woff')
 	};
-	return fonts;
+	const doc = new PDFDocument({ size, margin, autoFirstPage: false, info: { Title: title, Author: 'Unser Jahr', Creator: 'Unser Jahr' }, lang: 'de-DE' });
+	for (const [name, data] of Object.entries(fonts)) doc.registerFont(name, data);
+	const chunks: Buffer[] = [];
+	doc.on('data', (c: Buffer) => chunks.push(c));
+	const done = new Promise<Buffer>((res, rej) => {
+		doc.on('end', () => res(Buffer.concat(chunks)));
+		doc.on('error', rej);
+	});
+	return { doc, done };
 }
 
 const C = { bg: '#F3EEE5', paper: '#FFFDF9', ink: '#26221D', muted: '#5E554C', line: '#D6CEC0' };
@@ -41,25 +51,7 @@ const REACTION_WORDS: Record<string, string> = { '❤️': 'Herz', '🥹': 'ger�
 
 /** Erzeugt das Jahres-PDF und liefert es als Buffer. */
 export async function renderYearPdf(r: YearReview, places?: YearPlaces): Promise<Buffer> {
-	const f = loadFonts();
-	const doc = new PDFDocument({
-		size: 'A4',
-		margin: M,
-		autoFirstPage: false,
-		info: { Title: `Unser Jahr ${r.year} – ${r.group.name}`, Author: 'Unser Jahr', Creator: 'Unser Jahr' },
-		lang: 'de-DE'
-	});
-	doc.registerFont('sans', f.sans);
-	doc.registerFont('sansBold', f.sansBold);
-	doc.registerFont('hand', f.hand);
-	doc.registerFont('handBold', f.handBold);
-
-	const chunks: Buffer[] = [];
-	doc.on('data', (c: Buffer) => chunks.push(c));
-	const done = new Promise<Buffer>((res, rej) => {
-		doc.on('end', () => res(Buffer.concat(chunks)));
-		doc.on('error', rej);
-	});
+	const { doc, done } = createPdf('A4', `Unser Jahr ${r.year} – ${r.group.name}`, M);
 
 	let pageNo = 0;
 	// Jede Seite – auch die, die pdfkit beim Textumbruch selbst anlegt – bekommt Hintergrund und Fußzeile

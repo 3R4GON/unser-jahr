@@ -1,7 +1,7 @@
 // Startet Unser Jahr mit Testdaten für die Python-Tests der HA-Integration.
 // Gibt eine JSON-Zeile mit Adresse und Tokens aus und läuft, bis stdin geschlossen wird.
 import sharp from 'sharp';
-import { startServer, Client, period } from './harness.mjs';
+import { startServer, Client, period, setupCouple } from './harness.mjs';
 
 const srv = await startServer({ UJ_DISABLE_SCHEDULER: '1' });
 const { base } = srv;
@@ -15,12 +15,7 @@ const up = async (c, gid, y, m, buf, title) => {
 };
 const token = async (c, name) => /uj_[A-Za-z0-9_-]{40,}/.exec((await c.action('/settings?/createToken', { name })).data)[0];
 
-const chris = new Client(base);
-await chris.post('/setup', { name: 'Chris', email: 'chris@example.com', password: 'geheimgeheim1', group: 'Wir zwei' });
-const gid = srv.one('select id from groups').id;
-await chris.action(`/g/${gid}/settings?/invite`, { uses: '1' });
-const sam = new Client(base);
-await sam.post(`/invite/${srv.one('select token from invites').token}?/register`, { name: 'Sam', email: 'sam@example.com', password: 'geheimgeheim2' });
+const { chris, sam, gid } = await setupCouple(srv);
 const { Y, M, prev } = period;
 await up(chris, gid, prev.y, prev.m, await color('#b4532a'), 'Chris Vormonat');
 await up(sam, gid, prev.y, prev.m, await color('#3d4f7a', 1200, 1600), 'Sam Vormonat');

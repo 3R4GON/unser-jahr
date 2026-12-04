@@ -1,7 +1,8 @@
-import { and, eq, inArray } from 'drizzle-orm';
+import { inArray } from 'drizzle-orm';
 import { db, schema } from './db';
 import { displayNames, groupMembers } from './access';
 import type { SessionUser } from './auth';
+import { photosOf, revealedYear } from './reveal';
 
 export type Place = {
 	photoId: string;
@@ -29,23 +30,10 @@ export function distanceKm(a: { lat: number; lng: number }, b: { lat: number; ln
  * für die ich selbst hochgeladen habe. Verdeckte Monate werden nur gezählt.
  */
 export function loadYearPlaces(group: { id: string; name: string }, year: number, me: SessionUser) {
-	const entries = db
-		.select({ id: schema.entries.id, userId: schema.entries.userId, month: schema.entries.month, title: schema.entries.title })
-		.from(schema.entries)
-		.where(and(eq(schema.entries.groupId, group.id), eq(schema.entries.year, year)))
-		.all();
-	const unlocked = new Set(entries.filter((e) => e.userId === me.id).map((e) => e.month));
-	const visible = entries.filter((e) => unlocked.has(e.month));
-	const hiddenMonths = new Set(entries.filter((e) => !unlocked.has(e.month)).map((e) => e.month)).size;
+	const { visible, hiddenMonths } = revealedYear(group.id, year, me.id);
 	const byId = new Map(visible.map((e) => [e.id, e]));
 
-	const photos = visible.length
-		? db
-				.select({ id: schema.photos.id, entryId: schema.photos.entryId, lat: schema.photos.lat, lng: schema.photos.lng, kind: schema.photos.kind, position: schema.photos.position })
-				.from(schema.photos)
-				.where(inArray(schema.photos.entryId, [...byId.keys()]))
-				.all()
-		: [];
+	const photos = photosOf(visible);
 
 	const userIds = [...new Set(visible.map((e) => e.userId))];
 	const name = displayNames(userIds, groupMembers(group.id));

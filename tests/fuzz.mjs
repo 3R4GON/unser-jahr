@@ -4,7 +4,7 @@
 //
 //   npm run build && node tests/fuzz.mjs [Anzahl Runden, Standard 1]
 import sharp from 'sharp';
-import { startServer, Client, makeRunner, assert, eq, period } from './harness.mjs';
+import { startServer, Client, makeRunner, assert, eq, period, setupCouple } from './harness.mjs';
 
 const t = makeRunner();
 const ROUNDS = Number(process.argv[2] ?? 1);
@@ -88,14 +88,9 @@ async function check(label, res) {
 	return res.status;
 }
 
-const chris = new Client(base);
-const sam = new Client(base);
 let token;
 try {
-	await chris.post('/setup', { name: 'Chris', email: 'chris@example.com', password: 'geheimgeheim1', group: 'Wir zwei' });
-	const gid = srv.one('select id from groups').id;
-	await chris.action(`/g/${gid}/settings?/invite`, { uses: '1' });
-	await sam.post(`/invite/${srv.one('select token from invites').token}?/register`, { name: 'Sam', email: 'sam@example.com', password: 'geheimgeheim2' });
+	const { chris, sam, gid } = await setupCouple(srv);
 	const jpg = await sharp({ create: { width: 800, height: 600, channels: 3, background: '#b4532a' } }).jpeg().toBuffer();
 	for (const c of [chris, sam]) {
 		const fd = new FormData();

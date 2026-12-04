@@ -131,6 +131,28 @@ export class Client {
 	}
 }
 
+/**
+ * Standard-Testdaten: Chris (Instanz-Admin) und Sam in der Gruppe „Wir zwei“.
+ * Mit `eve`: Eve in einer eigenen Gruppe „Andere“ – ohne Zugriff auf „Wir zwei“.
+ */
+export async function setupCouple(srv, { eve: withEve = false } = {}) {
+	const chris = new Client(srv.base);
+	const sam = new Client(srv.base);
+	const eve = new Client(srv.base);
+	await chris.post('/setup', { name: 'Chris', email: 'chris@example.com', password: 'geheimgeheim1', group: 'Wir zwei' });
+	const gid = srv.one('select id from groups').id;
+	await chris.action(`/g/${gid}/settings?/invite`, { uses: '1' });
+	await sam.post(`/invite/${srv.one('select token from invites').token}?/register`, { name: 'Sam', email: 'sam@example.com', password: 'geheimgeheim2' });
+	let other;
+	if (withEve) {
+		await chris.post('/groups?/create', { name: 'Andere' });
+		other = srv.one("select id from groups where name='Andere'").id;
+		await chris.action(`/g/${other}/settings?/invite`, { uses: '1' });
+		await eve.post(`/invite/${srv.one('select token from invites where group_id=? and uses=0', other).token}?/register`, { name: 'Eve', email: 'eve@example.com', password: 'geheimgeheim3' });
+	}
+	return { chris, sam, eve, gid, other };
+}
+
 export function makeRunner() {
 	let passed = 0;
 	const failures = [];

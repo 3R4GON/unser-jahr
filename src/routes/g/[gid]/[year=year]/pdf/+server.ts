@@ -10,7 +10,6 @@ export const GET: RequestHandler = async ({ params, locals }) => {
 	const me = locals.user;
 	if (!me) error(401, 'Bitte anmelden.');
 	const year = Number(params.year);
-	if (year < 1970 || year > 9999) error(404, 'Jahr ungültig.');
 	const { group } = requireGroup(params.gid, me);
 
 	// PDF-Erzeugung ist aufwendig → pro Person begrenzen

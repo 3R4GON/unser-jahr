@@ -4,7 +4,7 @@
 //   npm run build && node tests/couples.mjs
 import http from 'node:http';
 import sharp from 'sharp';
-import { startServer, Client, makeRunner, assert, eq, freePort, period } from './harness.mjs';
+import { startServer, Client, makeRunner, assert, eq, freePort, period, setupCouple } from './harness.mjs';
 
 const t = makeRunner();
 const { Y, M, prev } = period;
@@ -48,13 +48,8 @@ async function runScheduler(at, env = {}) {
 }
 const ha = (token, query = '') => fetch(`${base}/api/ha/status${query}`, { headers: token ? { authorization: `Bearer ${token}` } : {} });
 
-const chris = new Client(base);
 try {
-	await chris.post('/setup', { name: 'Chris', email: 'chris@example.com', password: 'geheimgeheim1', group: 'Wir zwei' });
-	const gid = srv.one('select id from groups').id;
-	await chris.action(`/g/${gid}/settings?/invite`, { uses: '1' });
-	const sam = new Client(base);
-	await sam.post(`/invite/${srv.one('select token from invites').token}?/register`, { name: 'Sam', email: 'sam@example.com', password: 'geheimgeheim2' });
+	const { chris, sam, gid } = await setupCouple(srv);
 	await chris.action('/settings?/addChannel', { type: 'webhook', url: `${SINK}/chris` });
 	await sam.action('/settings?/addChannel', { type: 'webhook', url: `${SINK}/sam` });
 

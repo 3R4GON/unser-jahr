@@ -1,15 +1,13 @@
-import PDFDocument from 'pdfkit';
 import sharp from 'sharp';
-import { and, asc, eq, inArray } from 'drizzle-orm';
-import { db, schema } from './db';
 import { displayNames, groupMembers } from './access';
 import { MAX_PIXELS, absolutePath, derivedRel } from './photos';
-import { clean, loadFonts } from './pdf';
+import { clean, createPdf } from './pdf';
 import { drawPlacesLegend, drawPlacesMap } from './pdf-map';
 import { holidays, isoWeek } from '#lib/holidays.ts';
 import { monthName } from '#lib/months.ts';
 import type { SessionUser } from './auth';
 import type { YearPlaces } from './year-map';
+import { photosOf, revealedYear } from './reveal';
 
 export const FORMATS = {
 	'a4-hoch': { label: 'A4 hoch', w: 595.28, h: 841.89 },
@@ -40,21 +38,8 @@ type CalPhoto = { id: string; originalPath: string; mime: string; name: string; 
  */
 export function loadCalendarPhotos(group: { id: string }, year: number, me: SessionUser, pick: CalendarPick) {
 	const members = groupMembers(group.id);
-	const entries = db
-		.select()
-		.from(schema.entries)
-		.where(and(eq(schema.entries.groupId, group.id), eq(schema.entries.year, year)))
-		.orderBy(asc(schema.entries.createdAt))
-		.all();
-	const unlocked = new Set(entries.filter((e) => e.userId === me.id).map((e) => e.month));
-	const visible = entries.filter((e) => unlocked.has(e.month));
-	const mains = visible.length
-		? db
-				.select()
-				.from(schema.photos)
-				.where(and(inArray(schema.photos.entryId, visible.map((e) => e.id)), eq(schema.photos.kind, 'main')))
-				.all()
-		: [];
+	const { visible } = revealedYear(group.id, year, me.id);
+	const mains = photosOf(visible, true);
 	const name = displayNames(visible.map((e) => e.userId), members);
 	const order = (uid: string) => (uid === me.id ? -1 : members.findIndex((m) => m.id === uid) + 1 || 999);
 
@@ -107,7 +92,6 @@ export async function renderCalendar(
 	months: CalPhoto[][],
 	ctx: { groupName: string; accent: string; places?: YearPlaces }
 ): Promise<Buffer> {
-	const f = loadFonts();
 	const fmt = FORMATS[o.format];
 	const b = o.bleed ? BLEED : 0;
 	const W = fmt.w + 2 * b;
@@ -117,23 +101,7 @@ export async function renderCalendar(
 	const accent = /^#[0-9A-Fa-f]{6}$/.test(ctx.accent) ? ctx.accent : '#B4532A';
 	const title = clean(o.title) || `${clean(ctx.groupName)} ${o.targetYear}`;
 
-	const doc = new PDFDocument({
-		size: [W, H],
-		margin: 0,
-		autoFirstPage: false,
-		info: { Title: title, Author: 'Unser Jahr', Creator: 'Unser Jahr' },
-		lang: 'de-DE'
-	});
-	doc.registerFont('sans', f.sans);
-	doc.registerFont('sansBold', f.sansBold);
-	doc.registerFont('hand', f.hand);
-	doc.registerFont('handBold', f.handBold);
-	const chunks: Buffer[] = [];
-	doc.on('data', (c: Buffer) => chunks.push(c));
-	const done = new Promise<Buffer>((res, rej) => {
-		doc.on('end', () => res(Buffer.concat(chunks)));
-		doc.on('error', rej);
-	});
+	const { doc, done } = createPdf([W, H], title);
 	const page = () => {
 		doc.addPage({ size: [W, H], margin: 0 });
 		doc.rect(0, 0, W, H).fill(C.paper);

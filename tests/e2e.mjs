@@ -3,109 +3,24 @@
 // Zugriffsrechte, Aufdecken-Regel, Upload-Validierung, CSRF, Open Redirects, Races u. v. m.
 //
 //   npm run build && node tests/e2e.mjs
-import { spawn } from 'node:child_process';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
-import net from 'node:net';
-import { fileURLToPath } from 'node:url';
-import sharp from 'sharp';
-import Database from 'better-sqlite3';
 import http from 'node:http';
 import zlib from 'node:zlib';
+import sharp from 'sharp';
+import Database from 'better-sqlite3';
+import { Client as HarnessClient, assert, eq, makeRunner, period, root, startServer } from './harness.mjs';
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'unser-jahr-test-'));
-const port = await new Promise((r) => {
-	const s = net.createServer().listen(0, () => {
-		const p = s.address().port;
-		s.close(() => r(p));
-	});
-});
-const BASE = `http://127.0.0.1:${port}`;
-const now = new Date();
-const Y = now.getFullYear();
-const M = now.getMonth() + 1;
-const prevM = M === 1 ? { y: Y - 1, m: 12 } : { y: Y, m: M - 1 };
-
-// ---------- Mini-Testframework ----------
-let passed = 0;
-const failures = [];
-async function test(name, fn) {
-	try {
-		await fn();
-		passed++;
-		console.log(`  ✓ ${name}`);
-	} catch (e) {
-		failures.push({ name, e });
-		console.log(`  ✗ ${name}\n      ${e.message}`);
+const srv = await startServer({ MAX_UPLOAD_MB: '1' });
+const { base: BASE, port, tmp, q, one } = srv;
+const { Y, M, prev: prevM } = period;
+const { test, summary } = makeRunner();
+class Client extends HarnessClient {
+	constructor() {
+		super(BASE);
 	}
 }
-function assert(cond, msg) {
-	if (!cond) throw new Error(msg);
-}
-const eq = (a, b, msg) => assert(a === b, `${msg ?? ''} – erwartet ${JSON.stringify(b)}, bekommen ${JSON.stringify(a)}`);
-
-// ---------- HTTP-Helfer mit Cookie-Jar ----------
-class Client {
-	cookies = new Map();
-	header() {
-		return [...this.cookies].map(([k, v]) => `${k}=${v}`).join('; ');
-	}
-	store(res) {
-		for (const c of res.headers.getSetCookie()) {
-			const [pair, ...attrs] = c.split(';');
-			const [k, v] = pair.split('=');
-			const expired = attrs.some((a) => /max-age=0|expires=thu, 01 jan 1970/i.test(a.trim()));
-			if (expired || v === '') this.cookies.delete(k);
-			else this.cookies.set(k, v);
-		}
-	}
-	async req(url, opts = {}) {
-		const headers = { origin: BASE, ...(opts.headers ?? {}) };
-		if (headers.origin === null) delete headers.origin;
-		if (this.cookies.size) headers.cookie = this.header();
-		const res = await fetch(BASE + url, { redirect: 'manual', ...opts, headers });
-		this.store(res);
-		return res;
-	}
-	get(url) {
-		return this.req(url, { headers: { accept: 'text/html' } });
-	}
-	/** Form-Action wie ein Browser ohne JS (303-Redirects sichtbar) */
-	post(url, fields, headers = {}) {
-		const body = fields instanceof FormData ? fields : new URLSearchParams(fields);
-		return this.req(url, { method: 'POST', body, headers: { accept: 'text/html', ...headers } });
-	}
-	/** Form-Action wie use:enhance → JSON { type, status, data | location } */
-	async action(url, fields, headers = {}) {
-		const body = fields instanceof FormData ? fields : new URLSearchParams(fields);
-		const res = await this.req(url, {
-			method: 'POST',
-			body,
-			headers: { accept: 'application/json', 'x-sveltekit-action': 'true', ...headers }
-		});
-		const text = await res.text();
-		try {
-			const json = JSON.parse(text);
-			// error() in Actions liefert { type: 'error' } ohne status-Feld → HTTP-Status übernehmen
-			return { http: res.status, status: json.status ?? res.status, ...json };
-		} catch {
-			return { http: res.status, raw: text };
-		}
-	}
-}
-
 const db = () => new Database(path.join(tmp, 'db', 'app.sqlite'));
-const q = (sql, ...a) => {
-	const d = db();
-	try {
-		return d.prepare(sql).all(...a);
-	} finally {
-		d.close();
-	}
-};
-const one = (sql, ...a) => q(sql, ...a)[0];
 const files = (dir) => {
 	const p = path.join(tmp, 'photos', dir);
 	if (!fs.existsSync(p)) return [];
@@ -128,33 +43,6 @@ function uploadForm({ main = jpg, mainType = 'image/jpeg', mainName = 'a.jpg', e
 	fd.append('title', title);
 	fd.append('note', note);
 	return fd;
-}
-
-// ---------- Server starten ----------
-const server = spawn(process.execPath, [path.join(root, 'build')], {
-	env: {
-		...process.env,
-		PORT: String(port),
-		HOST: '127.0.0.1',
-		ORIGIN: BASE,
-		DATA_DIR: tmp,
-		MIGRATIONS_DIR: path.join(root, 'drizzle'),
-		BODY_SIZE_LIMIT: '20M',
-		MAX_UPLOAD_MB: '1',
-		TZ: process.env.TZ ?? 'Europe/Berlin'
-	},
-	stdio: ['ignore', 'pipe', 'pipe']
-});
-let serverLog = '';
-server.stdout.on('data', (d) => (serverLog += d));
-server.stderr.on('data', (d) => (serverLog += d));
-for (let i = 0; i < 50; i++) {
-	try {
-		if ((await fetch(BASE + '/api/health')).ok) break;
-	} catch {
-		/* noch nicht bereit */
-	}
-	await new Promise((r) => setTimeout(r, 100));
 }
 
 const admin = new Client(); // Chris, Instanz-Admin, Gruppe A
@@ -772,35 +660,22 @@ try {
 		eq((await anon.get('/api/health')).status, 200);
 	});
 } finally {
-	server.kill();
-	if (failures.length) console.log('\n--- Server-Log ---\n' + serverLog.slice(-3000));
-	fs.rmSync(tmp, { recursive: true, force: true });
+	srv.stop();
 }
 
 // ---------- Zweiter Server mit HTTPS-ORIGIN: Secure-Flag ----------
 {
-	const tmp2 = fs.mkdtempSync(path.join(os.tmpdir(), 'unser-jahr-test2-'));
-	const port2 = port + 1;
-	const srv = spawn(process.execPath, [path.join(root, 'build')], {
-		env: { ...process.env, PORT: String(port2), HOST: '127.0.0.1', ORIGIN: `https://jahr.example.lan`, DATA_DIR: tmp2, MIGRATIONS_DIR: path.join(root, 'drizzle') },
-		stdio: 'ignore'
-	});
-	for (let i = 0; i < 50; i++) {
-		try {
-			if ((await fetch(`http://127.0.0.1:${port2}/api/health`)).ok) break;
-		} catch {}
-		await new Promise((r) => setTimeout(r, 100));
-	}
+	const https = await startServer({ ORIGIN: 'https://jahr.example.lan' });
 	console.log('\nHTTPS-ORIGIN');
 	await test('hinter HTTPS-Proxy ist das Session-Cookie Secure', async () => {
 		const body = new URLSearchParams({ name: 'A', email: 'a@example.com', password: 'geheimgeheim1' });
-		const r = await fetch(`http://127.0.0.1:${port2}/setup`, { method: 'POST', body, redirect: 'manual', headers: { origin: 'https://jahr.example.lan', accept: 'text/html' } });
+		const r = await fetch(`${https.base}/setup`, { method: 'POST', body, redirect: 'manual', headers: { origin: 'https://jahr.example.lan', accept: 'text/html' } });
 		const c = r.headers.getSetCookie().find((x) => x.startsWith('uj_session='));
 		assert(c && /;\s*secure/i.test(c), `Cookie: ${c}`);
 	});
-	srv.kill();
-	fs.rmSync(tmp2, { recursive: true, force: true });
+	https.stop();
 }
 
-console.log(`\n${passed} bestanden, ${failures.length} fehlgeschlagen`);
-process.exit(failures.length ? 1 : 0);
+const failed = summary();
+if (failed) console.log('\n--- Server-Log ---\n' + srv.log.slice(-3000));
+process.exit(failed ? 1 : 0);

@@ -14,7 +14,7 @@ export const POST: RequestHandler = async ({ params, locals, request }) => {
 	const me = locals.user;
 	if (!me) error(401, 'Bitte anmelden.');
 	const year = Number(params.year);
-	if (year < 1970 || year > 9998) error(404, 'Jahr ungültig.');
+	if (year > 9998) error(404, 'Jahr ungültig.'); // Kalender ist fürs Folgejahr
 	const { group } = requireGroup(params.gid, me);
 
 	let fd: FormData;

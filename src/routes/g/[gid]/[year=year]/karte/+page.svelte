@@ -1,4 +1,5 @@
 <script lang="ts">
+	import SubpageHeader from '#lib/components/SubpageHeader.svelte';
 	import Icon from '#lib/Icon.svelte';
 	import YearMap from '#lib/components/YearMap.svelte';
 	let { data } = $props();
@@ -9,13 +10,9 @@
 <svelte:head><title>Unsere Orte {data.year} · {data.group.name}</title></svelte:head>
 
 <div class="page">
-	<header class="top">
-		<a class="btn icon-btn" href={`/g/${data.group.id}/${data.year}`} aria-label={`Zurück zu ${data.year}`}><Icon name="left" /></a>
-		<div>
-			<h1>Unsere Orte {data.year}</h1>
-			<p class="hand group-name">{data.group.name}</p>
-		</div>
-	</header>
+	<SubpageHeader back={`/g/${data.group.id}/${data.year}`} backLabel={`Zurück zu ${data.year}`} title={`Unsere Orte ${data.year}`}>
+		<p class="hand group-name">{data.group.name}</p>
+	</SubpageHeader>
 
 	{#if data.places.length}
 		<ul class="stats" aria-label="Kennzahlen">
@@ -58,15 +55,6 @@
 		display: flex;
 		flex-direction: column;
 		gap: 16px;
-	}
-	.top {
-		display: flex;
-		align-items: center;
-		gap: 12px;
-	}
-	h1 {
-		margin: 0;
-		font-size: clamp(24px, 5vw, 34px);
 	}
 	.group-name {
 		margin: 0;

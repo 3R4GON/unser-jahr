@@ -1,5 +1,5 @@
-import { error, fail } from '@sveltejs/kit';
-import { and, eq, inArray } from 'drizzle-orm';
+import { fail } from '@sveltejs/kit';
+import { eq } from 'drizzle-orm';
 import { db, schema } from '#lib/server/db/index.ts';
 import { displayNames, groupMembers, requireGroup } from '#lib/server/access.ts';
 import { cropsFor, deleteCrop, setCrop, validCrop } from '#lib/server/crops.ts';
@@ -8,32 +8,20 @@ import { recordAttempt, tooManyAttempts } from '#lib/server/ratelimit.ts';
 import { FRAMES } from '#lib/frames.ts';
 import { str } from '#lib/server/forms.ts';
 import type { Actions, PageServerLoad } from './$types';
+import { photosOf, revealedYear } from '#lib/server/reveal.ts';
 
 const frameOf = (key: string | null) => FRAMES.find((f) => f.key === key) ?? null;
 
 export const load: PageServerLoad = ({ params, locals, url }) => {
 	const year = Number(params.year);
-	if (year < 1970 || year > 9999) error(404, 'Jahr ungültig.');
 	const me = locals.user!;
 	const { group } = requireGroup(params.gid, me);
 	const frame = frameOf(url.searchParams.get('format')) ?? FRAMES[0];
 
 	// aufgedeckte Bilder des Jahres (gleiche Regel wie überall)
-	const entries = db
-		.select()
-		.from(schema.entries)
-		.where(and(eq(schema.entries.groupId, group.id), eq(schema.entries.year, year)))
-		.all();
-	const unlocked = new Set(entries.filter((e) => e.userId === me.id).map((e) => e.month));
-	const visible = entries.filter((e) => unlocked.has(e.month));
+	const { visible, hiddenMonths } = revealedYear(group.id, year, me.id);
 	const byId = new Map(visible.map((e) => [e.id, e]));
-	const photos = visible.length
-		? db
-				.select({ id: schema.photos.id, entryId: schema.photos.entryId, kind: schema.photos.kind, position: schema.photos.position, width: schema.photos.width, height: schema.photos.height })
-				.from(schema.photos)
-				.where(inArray(schema.photos.entryId, [...byId.keys()]))
-				.all()
-		: [];
+	const photos = photosOf(visible);
 	const name = displayNames(visible.map((e) => e.userId), groupMembers(group.id));
 	const crops = cropsFor(
 		me.id,
@@ -41,14 +29,6 @@ export const load: PageServerLoad = ({ params, locals, url }) => {
 		frame.w,
 		frame.h
 	);
-	const cropRows = photos.length
-		? db
-				.select({ photoId: schema.photoCrops.photoId, updatedAt: schema.photoCrops.updatedAt })
-				.from(schema.photoCrops)
-				.where(and(eq(schema.photoCrops.userId, me.id), inArray(schema.photoCrops.photoId, photos.map((p) => p.id))))
-				.all()
-		: [];
-	const version = new Map(cropRows.map((r) => [r.photoId, r.updatedAt.getTime()]));
 
 	const items = photos
 		.map((p) => {
@@ -62,8 +42,9 @@ export const load: PageServerLoad = ({ params, locals, url }) => {
 				main: p.kind === 'main',
 				width: p.width,
 				height: p.height,
-				crop: crops.get(p.id) ?? null,
-				v: version.get(p.id) ?? 0,
+				crop: crops.get(p.id)?.rect ?? null,
+				// Cache-Buster für die Vorschau: Stand des Ausschnitts in diesem Format
+				v: crops.get(p.id)?.at ?? 0,
 				_o: e.month * 100 + (e.userId === me.id ? 0 : 10) + p.position
 			};
 		})
@@ -76,7 +57,7 @@ export const load: PageServerLoad = ({ params, locals, url }) => {
 		frame: { key: frame.key, w: frame.w, h: frame.h, label: frame.label },
 		frames: FRAMES.map((f) => ({ key: f.key, label: f.label })),
 		items,
-		hidden: new Set(entries.filter((e) => !unlocked.has(e.month)).map((e) => e.month)).size
+		hidden: hiddenMonths
 	};
 };
 

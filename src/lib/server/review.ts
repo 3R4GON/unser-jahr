@@ -1,9 +1,10 @@
-import { and, asc, eq } from 'drizzle-orm';
+import { asc, inArray } from 'drizzle-orm';
 import { db, schema } from './db';
 import { displayNames, groupMembers } from './access';
 import { isFuture } from './time';
 import { REACTIONS } from '#lib/months.ts';
 import type { SessionUser } from './auth';
+import { photosOf, revealedYear } from './reveal';
 
 /**
  * Daten für Rückblick-Story und PDF eines Jahres.
@@ -13,47 +14,12 @@ import type { SessionUser } from './auth';
 export function loadYearReview(group: { id: string; name: string }, year: number, me: SessionUser) {
 	const members = groupMembers(group.id);
 
-	const entries = db
-		.select()
-		.from(schema.entries)
-		.where(and(eq(schema.entries.groupId, group.id), eq(schema.entries.year, year)))
-		.orderBy(asc(schema.entries.month), asc(schema.entries.createdAt))
-		.all();
-	const unlockedMonths = new Set(entries.filter((e) => e.userId === me.id).map((e) => e.month));
-	const visible = entries.filter((e) => unlockedMonths.has(e.month));
-	const visibleIds = new Set(visible.map((e) => e.id));
-
-	const photos = visible.length
-		? db
-				.select({ p: schema.photos })
-				.from(schema.photos)
-				.innerJoin(schema.entries, eq(schema.entries.id, schema.photos.entryId))
-				.where(and(eq(schema.entries.groupId, group.id), eq(schema.entries.year, year)))
-				.orderBy(asc(schema.photos.position))
-				.all()
-				.map((r) => r.p)
-				.filter((p) => visibleIds.has(p.entryId))
-		: [];
-	const reactions = visible.length
-		? db
-				.select({ r: schema.reactions })
-				.from(schema.reactions)
-				.innerJoin(schema.entries, eq(schema.entries.id, schema.reactions.entryId))
-				.where(and(eq(schema.entries.groupId, group.id), eq(schema.entries.year, year)))
-				.all()
-				.map((x) => x.r)
-				.filter((r) => visibleIds.has(r.entryId))
-		: [];
-	const comments = visible.length
-		? db
-				.select({ c: schema.comments })
-				.from(schema.comments)
-				.innerJoin(schema.entries, eq(schema.entries.id, schema.comments.entryId))
-				.where(and(eq(schema.entries.groupId, group.id), eq(schema.entries.year, year)))
-				.orderBy(asc(schema.comments.createdAt))
-				.all()
-				.map((x) => x.c)
-				.filter((c) => visibleIds.has(c.entryId))
+	const { entries, visible } = revealedYear(group.id, year, me.id);
+	const ids = visible.map((e) => e.id);
+	const photos = photosOf(visible);
+	const reactions = ids.length ? db.select().from(schema.reactions).where(inArray(schema.reactions.entryId, ids)).all() : [];
+	const comments = ids.length
+		? db.select().from(schema.comments).where(inArray(schema.comments.entryId, ids)).orderBy(asc(schema.comments.createdAt)).all()
 		: [];
 	const emoji = new Map(REACTIONS.map((r) => [r.key as string, r.emoji]));
 	const nameOf = displayNames([...entries.map((e) => e.userId), ...reactions.map((r) => r.userId), ...comments.map((c) => c.userId)], members);
@@ -64,7 +30,7 @@ export function loadYearReview(group: { id: string; name: string }, year: number
 	for (let month = 1; month <= 12; month++) {
 		if (isFuture(year, month)) break;
 		const inMonth = entries.filter((e) => e.month === month);
-		if (!unlockedMonths.has(month)) {
+		if (!inMonth.some((e) => e.userId === me.id)) {
 			if (inMonth.length) hiddenMonths++;
 			continue;
 		}

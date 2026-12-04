@@ -3,11 +3,6 @@ import { and, asc, eq, inArray } from 'drizzle-orm';
 import { db, schema } from './db';
 import type { SessionUser } from './auth';
 
-export function requireUser(user: SessionUser | null): SessionUser {
-	if (!user) error(401, 'Bitte anmelden.');
-	return user;
-}
-
 export function groupsOf(userId: string) {
 	return db
 		.select({ id: schema.groups.id, name: schema.groups.name, role: schema.memberships.role })
