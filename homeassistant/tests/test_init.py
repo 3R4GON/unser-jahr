@@ -195,3 +195,46 @@ async def test_camera_caches_and_survives_server_errors(hass: HomeAssistant, uj_
 
     with patch.object(api, "photo", side_effect=UnserJahrError("weg")):
         assert (await async_get_image(hass, cam)).content == first.content
+
+
+async def test_no_update_listener_options_reload(hass: HomeAssistant, uj_server: dict[str, Any]) -> None:
+    """Kein Update-Listener (ab HA 2026.12 Pflicht neben Reload-Methoden); Optionen laden trotzdem neu."""
+    entry = await _setup(hass, uj_server)
+    assert not entry.update_listeners
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {OPT_SCOPE: "year", OPT_INTERVAL: 300, OPT_WIDTH: 200, OPT_HEIGHT: 100, OPT_FIT: "cover", OPT_EXTRAS: False},
+    )
+    await hass.async_block_till_done()
+    assert entry.state is ConfigEntryState.LOADED
+    image = await async_get_image(hass, _entity(hass, entry, "camera", "slideshow"))
+    assert _jpeg_size(image.content)[:2] == (200, 100), "Optionen nicht übernommen (kein Reload)"
+
+
+async def test_entity_id_rename_in_place(hass: HomeAssistant, uj_server: dict[str, Any]) -> None:
+    """Umbenennen der Entity-ID (HA 2026.11+ in place) – Diashow liefert weiter Bilder."""
+    entry = await _setup(hass, uj_server)
+    registry = er.async_get(hass)
+    old = _entity(hass, entry, "camera", "slideshow")
+    registry.async_update_entity(old, new_entity_id="camera.wohnzimmer_bilderrahmen")
+    await hass.async_block_till_done()
+    assert hass.states.get(old) is None
+    state = hass.states.get("camera.wohnzimmer_bilderrahmen")
+    assert state is not None and state.state != "unavailable"
+    image = await async_get_image(hass, "camera.wohnzimmer_bilderrahmen")
+    assert image.content.startswith(b"\xff\xd8")
+
+
+def test_manifest_and_brand() -> None:
+    """Marketplace-Metadaten und eigene Brand-Bilder (HA 2026.3+)."""
+    from pathlib import Path  # noqa: PLC0415
+
+    base = Path(__file__).resolve().parents[1] / "custom_components" / "unser_jahr"
+    manifest = json.loads((base / "manifest.json").read_text())
+    assert manifest["categories"] == ["productivity_information.documents_photos"]
+    assert manifest["connectivity"] == ["network"]
+    assert list(manifest)[:2] == ["domain", "name"]
+    assert list(manifest)[2:] == sorted(list(manifest)[2:]), "Manifest-Schlüssel nach domain/name alphabetisch"
+    for name in ("icon.png", "icon@2x.png", "logo.png", "logo@2x.png"):
+        assert (base / "brand" / name).stat().st_size > 1000

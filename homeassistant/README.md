@@ -44,11 +44,19 @@ Es gilt dieselbe Regel wie in der App: Du siehst nur Bilder aus Monaten, für di
 
 ## Auf dem Guition-Display mit Tessera
 
-1. Tessera Screen Manager öffnen, den Bildschirm wählen und eine **Kamera-Kachel** hinzufügen.
-2. Als Entität `camera.…_diashow` (oder `…_bild_des_monats`) wählen und **Speichern & senden**.
-3. Die Kachel zeigt das Bild klein, ein Tippen öffnet es im Vollbild.
+Tessera holt das Kamerabild selbst aus Home Assistant und rechnet es für das Display um (beim 4″-Guition auf 480 × 480). Es gibt zwei Wege, das Bild dauerhaft groß zu zeigen:
 
-Für das 4″-Panel (480 × 480) passen die Standardwerte. Wer mehr vom Bild sehen will, stellt die Anpassung auf „Einpassen“.
+**A. Bilderrahmen im Standby (empfohlen)** – ab Tessera-App 0.4.48 / Firmware 0.29.0
+1. Im Tessera Screen Manager unter **Settings → Screensaver** die Kamera `camera.…_diashow` wählen und in der Reihenfolge nach vorn setzen (Tessera zeigt im Standby das erste von Cover, Kamera oder Uhr, das gerade verfügbar ist).
+2. Auf dem Display den Standby einschalten (obere Leiste gedrückt halten → Standby, z. B. nach 1–5 Minuten).
+3. Ohne Berührung wechselt das Panel dann statt gedimmter Kacheln auf euer Bild. Antippen weckt es wieder auf.
+
+**B. Kachel über die ganze Seite** – ab App 0.3.13 / Firmware 0.3.7
+1. Eine eigene Seite anlegen, darauf eine **Kamera-Kachel** mit `camera.…_diashow`, Option **Ganze Seite**.
+2. Unter **Display → Live picture** einen Takt wählen (5–30 s); das Bild füllt die Kachel.
+3. Speichern & senden. Ein Tippen öffnet das Bild zusätzlich im Vollbild (lädt alle 4 s neu).
+
+Tipp: Den Wechsel in der Integration (Konfigurieren → „Wechsel alle … Sekunden“) deutlich länger als den Tessera-Takt einstellen, z. B. 300 s. Die Integration merkt sich das aktuelle Bild, häufiges Abfragen durch Tessera belastet Unser Jahr nicht.
 
 ## Datenschutz & Sicherheit
 
@@ -56,6 +64,16 @@ Für das 4″-Panel (480 × 480) passen die Standardwerte. Wer mehr vom Bild seh
 - Es wird nur im `Authorization`-Header gesendet (nie in der URL) und in Home Assistant wie bei Core-Integrationen im Config-Entry gespeichert. In der Diagnose sind Token, Adresse, Namen und Titel geschwärzt.
 - Weiterleitungen werden nicht verfolgt, Antworten werden auf Typ und Größe (max. 4 MB) geprüft.
 - Für selbstsignierte Zertifikate lässt sich die Prüfung abschalten – besser ist ein Zertifikat, dem Home Assistant vertraut.
+
+## Kompatibilität (Stand HA 2026.12)
+
+Beim Abgleich mit Issues und HACS-Reviews anderer Integrationen wurden diese Punkte umgesetzt:
+
+- **Kein Update-Listener neben Reload-Methoden:** Reauth/Reconfigure laden über `async_update_reload_and_abort`, Optionen über `OptionsFlowWithReload`. Die Kombination mit einem Listener ist ab HA 2026.12 ein Fehler (Reauth würde scheitern).
+- **`UpdateFailedUnreachable`** (HA 2026.12+) für Verbindungsfehler: erste Nichterreichbarkeit nur auf Info-Level; ältere Versionen fallen auf `UpdateFailed` zurück.
+- **Entity-ID-Änderung in place** (HA 2026.11+): die Diashow-Kamera implementiert `async_entity_id_changed`.
+- **Marketplace-Metadaten:** `categories` und `connectivity` im Manifest, eigene Brand-Bilder in `brand/` (HA 2026.3+).
+- Reauth ersetzt nur das Token (übrige Daten bleiben), kein eigener SSL-Kontext im Event-Loop (HA-Session mit `verify_ssl`), Options-Flow ohne explizites `config_entry`.
 
 ## Entwicklung & Tests
 
@@ -66,4 +84,4 @@ python -m pytest -q --cov=custom_components.unser_jahr   # startet dafür einen 
 ruff check custom_components tests
 ```
 
-43 Tests (99 % Abdeckung): Config-, Reauth-, Reconfigure- und Options-Flow inkl. aller Fehlerfälle, Entitäten und Zustände, Kamerabilder (Größe, Baseline-JPEG, ohne EXIF, ohne verdeckte Bilder), Diashow-Wechsel, Cache und Verhalten bei Serverfehlern, Setup-Retry, Diagnose-Schwärzung, API-Client gegen gemockte Fehlerantworten.
+47 Tests (98 % Abdeckung, geprüft gegen HA 2026.2 und 2026.10): Config-, Reauth-, Reconfigure- und Options-Flow inkl. aller Fehlerfälle, Entitäten und Zustände, Kamerabilder (Größe, Baseline-JPEG, ohne EXIF, ohne verdeckte Bilder), Diashow-Wechsel, Cache und Verhalten bei Serverfehlern, Setup-Retry, Diagnose-Schwärzung, API-Client gegen gemockte Fehlerantworten, keine Reload-Doppelung (HA 2026.12), Entity-ID-Umbenennung in place, Manifest/Brand.

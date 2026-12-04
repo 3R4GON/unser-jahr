@@ -174,3 +174,22 @@ async def test_options_flow(hass: HomeAssistant, uj_server: dict[str, Any]) -> N
                 result["flow_id"],
                 {OPT_SCOPE: "year", OPT_INTERVAL: 300, OPT_WIDTH: 480, OPT_HEIGHT: 480, OPT_FIT: "cover", OPT_EXTRAS: False, **bad},
             )
+
+
+async def test_flows_do_not_trigger_reload_deprecation(
+    hass: HomeAssistant, uj_server: dict[str, Any], caplog: pytest.LogCaptureFixture
+) -> None:
+    """Reauth, Reconfigure und Optionen ohne Doppel-Reload-Warnung (ab HA 2026.12 ein Fehler)."""
+    entry = await _sam_entry(hass, uj_server)
+    result = await _reauth(hass, entry)
+    await hass.config_entries.flow.async_configure(result["flow_id"], {CONF_TOKEN: uj_server["sam"]})
+    result = await _reconfigure(hass, entry)
+    await hass.config_entries.flow.async_configure(result["flow_id"], _input(uj_server, "sam"))
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    await hass.config_entries.options.async_configure(
+        result["flow_id"], {OPT_SCOPE: "year", OPT_INTERVAL: 300, OPT_WIDTH: 480, OPT_HEIGHT: 480, OPT_FIT: "cover", OPT_EXTRAS: False}
+    )
+    await hass.async_block_till_done()
+    text = caplog.text.lower()
+    assert "update listener" not in text and "reload" not in text.replace("reload_and_abort", ""), caplog.text
+    assert "deprecat" not in text, caplog.text

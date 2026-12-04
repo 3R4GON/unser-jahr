@@ -123,6 +123,13 @@ class SlideshowCamera(_PhotoCamera):
 
         self.async_on_remove(async_track_time_interval(self.hass, _tick, timedelta(seconds=self._interval)))
 
+    @callback
+    def async_entity_id_changed(self, old_entity_id: str) -> None:
+        """Entity-ID-Änderung in place übernehmen (HA 2026.11+); der Timer hängt nicht an der ID."""
+        parent = getattr(super(), "async_entity_id_changed", None)
+        if parent is not None:
+            parent(old_entity_id)
+
 
 class CurrentCamera(_PhotoCamera):
     """Neuestes aufgedecktes Bild des aktuellen Monats (sonst des Jahres)."""

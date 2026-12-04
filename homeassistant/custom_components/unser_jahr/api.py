@@ -15,6 +15,10 @@ class UnserJahrError(Exception):
     """Allgemeiner Fehler."""
 
 
+class UnserJahrConnectionError(UnserJahrError):
+    """Server nicht erreichbar (Netzwerk, Zeitüberschreitung)."""
+
+
 class UnserJahrAuthError(UnserJahrError):
     """Token fehlt oder ist ungültig."""
 
@@ -70,7 +74,7 @@ class UnserJahrApi:
                         raise UnserJahrError("keine JSON-Antwort")
                     return await resp.json()
         except (aiohttp.ClientError, TimeoutError) as err:
-            raise UnserJahrError(str(err) or type(err).__name__) from err
+            raise UnserJahrConnectionError(str(err) or type(err).__name__) from err
 
     async def status(self, group: str | None = None) -> dict[str, Any]:
         return await self._get("/api/ha/status", {"group": group} if group else None)

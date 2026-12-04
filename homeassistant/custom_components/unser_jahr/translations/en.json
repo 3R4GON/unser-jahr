@@ -138,6 +138,9 @@
     },
     "update_failed": {
       "message": "Cannot reach Unser Jahr: {error}"
+    },
+    "update_unreachable": {
+      "message": "Unser Jahr is unreachable: {error}"
     }
   }
 }

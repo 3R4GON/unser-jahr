@@ -11,7 +11,12 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
-from .api import UnserJahrApi, UnserJahrAuthError, UnserJahrError
+try:  # ab HA 2026.12: erste Nichterreichbarkeit nur auf Info-Level loggen
+    from homeassistant.helpers.update_coordinator import UpdateFailedUnreachable
+except ImportError:  # pragma: no cover – ältere Versionen
+    UpdateFailedUnreachable = UpdateFailed  # type: ignore[misc,assignment]
+
+from .api import UnserJahrApi, UnserJahrAuthError, UnserJahrConnectionError, UnserJahrError
 from .const import CONF_GROUP, DEFAULT_SCOPE, DOMAIN, OPT_EXTRAS, OPT_SCOPE, UPDATE_INTERVAL_SECONDS
 
 _LOGGER = logging.getLogger(__name__)
@@ -45,6 +50,10 @@ class UnserJahrCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             slideshow = year if scope == "year" and not extras else await self.api.photos(scope, self.group, extras)
         except UnserJahrAuthError as err:
             raise ConfigEntryAuthFailed(translation_domain=DOMAIN, translation_key="invalid_auth") from err
+        except UnserJahrConnectionError as err:
+            raise UpdateFailedUnreachable(
+                translation_domain=DOMAIN, translation_key="update_unreachable", translation_placeholders={"error": str(err)}
+            ) from err
         except UnserJahrError as err:
             raise UpdateFailed(
                 translation_domain=DOMAIN, translation_key="update_failed", translation_placeholders={"error": str(err)}
