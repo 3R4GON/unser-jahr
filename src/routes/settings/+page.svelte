@@ -125,7 +125,15 @@
 			<label class="field">Aktuelles Passwort<input name="current" type="password" autocomplete="current-password" required /></label>
 		{/if}
 		<label class="field">Neues Passwort (mind. 10 Zeichen)<input name="next" type="password" autocomplete="new-password" minlength="10" required /></label>
+		<p class="muted small">Danach bist du auf allen anderen Geräten abgemeldet.</p>
 		<button class="btn" type="submit">Speichern</button>
+	</form>
+
+	<form method="POST" action="?/logoutOthers" use:enhance class="card stack">
+		<h2>Andere Geräte</h2>
+		<p class="muted">Handy verloren oder an einem fremden Rechner angemeldet? Hier beendest du alle anderen Sitzungen – dieses Gerät bleibt angemeldet. Home-Assistant-Tokens sind davon nicht betroffen.</p>
+		{#if form?.othersEnded !== undefined}<p class="success" role="status">{form.othersEnded === 1 ? '1 Gerät abgemeldet.' : `${form.othersEnded} Geräte abgemeldet.`}</p>{/if}
+		<button class="btn" type="submit">Überall sonst abmelden</button>
 	</form>
 
 	<section class="card stack" aria-labelledby="reminders-h">

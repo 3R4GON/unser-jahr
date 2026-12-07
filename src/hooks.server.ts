@@ -58,5 +58,9 @@ export const handle: Handle = async ({ event, resolve }) => {
 	response.headers.set('X-Content-Type-Options', 'nosniff');
 	response.headers.set('Referrer-Policy', 'same-origin');
 	response.headers.set('X-Frame-Options', 'DENY');
+	// HTML nur privat und immer frisch; Seiten mit Token im Pfad gar nicht speichern.
+	// (no-store überall würde den Zurück-Cache des Browsers abschalten – spürbar langsamer am Handy)
+	if (!response.headers.has('cache-control') && (response.headers.get('content-type') ?? '').includes('text/html'))
+		response.headers.set('Cache-Control', /^\/(invite|passwort\/neu)\//.test(p) ? 'no-store' : 'private, no-cache');
 	return response;
 };

@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import { promisify } from 'node:util';
 import type { Cookies } from '@sveltejs/kit';
-import { eq, lt } from 'drizzle-orm';
+import { and, eq, lt, ne } from 'drizzle-orm';
 import { db, schema } from './db';
 
 const scrypt = promisify(crypto.scrypt) as (
@@ -72,6 +72,13 @@ export function destroySession(cookies: Cookies) {
 	const token = cookies.get(SESSION_COOKIE);
 	if (token) db.delete(schema.sessions).where(eq(schema.sessions.id, sha256(token))).run();
 	cookies.delete(SESSION_COOKIE, { path: '/' });
+}
+
+/** Alle anderen Sitzungen beenden (Passwortwechsel, „überall abmelden“) – die aktuelle bleibt; gibt die Anzahl zurück */
+export function endOtherSessions(cookies: Cookies, userId: string) {
+	const token = cookies.get(SESSION_COOKIE);
+	const keep = token ? sha256(token) : '';
+	return db.delete(schema.sessions).where(and(eq(schema.sessions.userId, userId), ne(schema.sessions.id, keep))).run().changes;
 }
 
 export function readSession(cookies: Cookies, secure: boolean): SessionUser | null {

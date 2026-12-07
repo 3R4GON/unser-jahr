@@ -1,7 +1,7 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { and, asc, eq } from 'drizzle-orm';
 import { db, schema } from '#lib/server/db/index.ts';
-import { destroySession, hashPassword, newId, validatePassword, verifyPassword } from '#lib/server/auth.ts';
+import { destroySession, endOtherSessions, hashPassword, newId, validatePassword, verifyPassword } from '#lib/server/auth.ts';
 import { deleteEntriesPermanently, deleteGroupFiles, deleteUserTrash } from '#lib/server/entries.ts';
 import { config } from '#lib/server/config.ts';
 import {
@@ -206,7 +206,7 @@ export const actions: Actions = {
 			.run();
 		return { profileSaved: true };
 	},
-	password: async ({ request, locals }) => {
+	password: async ({ request, locals, cookies }) => {
 		const fd = await request.formData();
 		const current = str(fd, 'current', 200);
 		const next = str(fd, 'next', 200);
@@ -220,6 +220,11 @@ export const actions: Actions = {
 		const err = validatePassword(next);
 		if (err) return fail(400, { pwError: err });
 		db.update(schema.users).set({ passwordHash: await hashPassword(next) }).where(eq(schema.users.id, u.id)).run();
+		// wer das alte Passwort kannte, fliegt raus – nur dieses Gerät bleibt angemeldet
+		endOtherSessions(cookies, u.id);
 		return { pwSaved: true };
+	},
+	logoutOthers: async ({ locals, cookies }) => {
+		return { othersEnded: endOtherSessions(cookies, locals.user!.id) };
 	}
 };
