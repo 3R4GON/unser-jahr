@@ -4,7 +4,7 @@
   "categories": [
     "productivity_information.documents_photos"
   ],
-  "codeowners": [@3R4GON],
+  "codeowners": ["@3R4GON"],
   "config_flow": true,
   "connectivity": [
     "network"
