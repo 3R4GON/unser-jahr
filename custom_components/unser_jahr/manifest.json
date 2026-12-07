@@ -4,15 +4,15 @@
   "categories": [
     "productivity_information.documents_photos"
   ],
-  "codeowners": [],
+  "codeowners": [@3R4GON],
   "config_flow": true,
   "connectivity": [
     "network"
   ],
-  "documentation": "https://github.com/DEIN-NAME/unser-jahr",
+  "documentation": "https://github.com/3R4GON/unser-jahr",
   "integration_type": "service",
   "iot_class": "local_polling",
-  "issue_tracker": "https://github.com/DEIN-NAME/unser-jahr/issues",
+  "issue_tracker": "https://github.com/3R4GON/unser-jahr/issues",
   "requirements": [],
   "version": "1.3.0"
 }

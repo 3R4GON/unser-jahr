@@ -2,7 +2,7 @@ services:
   unser-jahr:
     # Fertiges Image aus GitHub (wird beim Release automatisch gebaut).
     # Feste Version statt latest, z. B. ghcr.io/dein-name/unser-jahr:1.3.0, wenn du Updates bewusst einspielen willst.
-    image: ghcr.io/dein-name/unser-jahr:latest
+    image: ghcr.io/3r4gon/unser-jahr:latest
     # Selbst bauen statt herunterladen: die image-Zeile auskommentieren und build einschalten
     # build: .
     container_name: unser-jahr
