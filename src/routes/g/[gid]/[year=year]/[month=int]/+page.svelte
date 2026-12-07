@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
-	import { goto } from '$app/navigation';
+	import { beforeNavigate, goto } from '$app/navigation';
 	import { untrack } from 'svelte';
+	import { clearDraft, loadDraft, saveDraft, setFiles } from '#lib/upload-draft.ts';
 	import Icon from '#lib/Icon.svelte';
 	import { monthName } from '#lib/months.ts';
 	import { monthImages } from '#lib/lightbox.ts';
@@ -36,6 +37,41 @@
 	let sizeError = $state('');
 	let mainFile: File | null = null;
 	let extraFiles: File[] = [];
+	let restored = $state(false);
+	let mainInput: HTMLInputElement | undefined = $state();
+	let extrasInput: HTMLInputElement | undefined = $state();
+	let titleInput: HTMLInputElement | undefined = $state();
+	let noteInput: HTMLTextAreaElement | undefined = $state();
+	const path = $derived(`/g/${data.group.id}/${data.year}/${data.month}`);
+
+	/** Auswahl sofort auf dem Gerät sichern – Android beendet die App manchmal, während die Fotoauswahl offen ist */
+	function persist() {
+		if (!data.user) return;
+		void saveDraft({ userId: data.user.id, path, main: mainFile, extras: extraFiles, title: titleInput?.value ?? '', note: noteInput?.value ?? '' });
+	}
+
+	// Nach einem Neustart der App: Auswahl für diesen Monat wiederherstellen
+	$effect(() => {
+		const here = path;
+		const hasMine = data.hasMine;
+		const uid = data.user?.id;
+		if (!uid) return;
+		untrack(async () => {
+			const d = await loadDraft(uid);
+			if (!d || d.path !== here || path !== here) return;
+			if (hasMine) return void clearDraft();
+			if (d.main && setFiles(mainInput, [d.main])) applyMain(d.main);
+			if (d.extras.length && setFiles(extrasInput, d.extras)) applyExtras(d.extras);
+			if (titleInput && !titleInput.value) titleInput.value = d.title;
+			if (noteInput && !noteInput.value) noteInput.value = d.note;
+			restored = !!(d.main || d.extras.length || d.title || d.note);
+		});
+	});
+
+	// Wer innerhalb der App bewusst woanders hingeht, verwirft den Entwurf
+	beforeNavigate((nav) => {
+		if (nav.type !== 'leave' && nav.to?.url.pathname !== path) void clearDraft();
+	});
 
 	// SvelteKit verwendet die Seite beim Wechsel über die Pfeile weiter – ohne Zurücksetzen
 	// stünde die Vorschau des vorigen Monats im Upload-Feld, obwohl keine Datei gewählt ist.
@@ -50,6 +86,7 @@
 			extrasError = '';
 			sizeError = '';
 			uploading = false;
+			restored = false;
 		});
 	});
 
@@ -67,19 +104,25 @@
 
 	const previewable = (f: File) => /^image\/(jpeg|png|webp|gif)$/.test(f.type);
 
-	function onMain(e: Event) {
-		const f = (e.currentTarget as HTMLInputElement).files?.[0];
+	function applyMain(f: File | undefined) {
 		if (mainPreview) URL.revokeObjectURL(mainPreview);
 		mainPreview = f && previewable(f) ? URL.createObjectURL(f) : null;
 		mainName = f?.name ?? '';
 		mainFile = f ?? null;
 		checkSizes();
 	}
-	function onExtras(e: Event) {
-		const input = e.currentTarget as HTMLInputElement;
-		extraFiles = [...(input.files ?? [])];
+	function applyExtras(files: File[]) {
+		extraFiles = files;
 		extrasError = extraFiles.length > 3 ? `Höchstens 3 Extras – du hast ${extraFiles.length} ausgewählt.` : '';
 		checkSizes();
+	}
+	function onMain(e: Event) {
+		applyMain((e.currentTarget as HTMLInputElement).files?.[0]);
+		persist();
+	}
+	function onExtras(e: Event) {
+		applyExtras([...((e.currentTarget as HTMLInputElement).files ?? [])]);
+		persist();
 	}
 </script>
 
@@ -115,7 +158,8 @@
 			class="card upload"
 			use:enhance={() => {
 				uploading = true;
-				return async ({ update }) => {
+				return async ({ result, update }) => {
+					if (result.type === 'success') await clearDraft();
 					await update();
 					uploading = false;
 				};
@@ -124,9 +168,10 @@
 			<h2>Dein Bild für {monthName(data.month)}</h2>
 			{#if data.prompt}<p class="prompt"><span class="prompt-label">Frage des Monats</span>{data.prompt}</p>{/if}
 			{#if form?.error}<p class="error" role="alert">{form.error}</p>{/if}
+			{#if restored}<p class="success" role="status">Deine Auswahl wurde wiederhergestellt – du kannst direkt hochladen.</p>{/if}
 			<div class="upload-grid">
 				<label class="picker polaroid">
-					<input class="sr-only" type="file" name="main" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif" required onchange={onMain} />
+					<input bind:this={mainInput} class="sr-only" type="file" name="main" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif" required onchange={onMain} />
 					<span class="picker-frame" class:has={mainPreview || mainName}>
 						{#if mainPreview}
 							<img src={mainPreview} alt="Vorschau des ausgewählten Bildes" />
@@ -139,10 +184,10 @@
 					<span class="caption">Du</span>
 				</label>
 				<div class="stack fields">
-					<label class="field">Titel<input name="title" maxlength="80" placeholder="Was war das Highlight?" value={(form as any)?.title ?? ''} /></label>
-					<label class="field">Notiz<textarea name="note" rows="3" maxlength="500" placeholder={data.prompt ? 'Deine Antwort auf die Frage – oder ein, zwei Sätze für später' : 'Ein, zwei Sätze für später'}>{(form as any)?.note ?? ''}</textarea></label>
+					<label class="field">Titel<input bind:this={titleInput} oninput={persist} name="title" maxlength="80" placeholder="Was war das Highlight?" value={(form as any)?.title ?? ''} /></label>
+					<label class="field">Notiz<textarea bind:this={noteInput} oninput={persist} name="note" rows="3" maxlength="500" placeholder={data.prompt ? 'Deine Antwort auf die Frage – oder ein, zwei Sätze für später' : 'Ein, zwei Sätze für später'}>{(form as any)?.note ?? ''}</textarea></label>
 					<label class="field">Extras (optional, max. 3)
-						<input type="file" name="extras" multiple accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif" onchange={onExtras} />
+						<input bind:this={extrasInput} type="file" name="extras" multiple accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif" onchange={onExtras} />
 					</label>
 					{#if extrasError}<p class="error" role="alert">{extrasError}</p>{/if}
 					{#if sizeError}<p class="error" role="alert">{sizeError}</p>{/if}

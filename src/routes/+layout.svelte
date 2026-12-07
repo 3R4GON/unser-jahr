@@ -2,11 +2,23 @@
 	import '../app.css';
 	import { page } from '$app/state';
 	import { onMount } from 'svelte';
+	import { goto } from '$app/navigation';
 	import Icon from '#lib/Icon.svelte';
 	import { initInstall } from '#lib/install.svelte.ts';
+	import { loadDraft, markRedirected } from '#lib/upload-draft.ts';
 
 	let { data, children } = $props();
-	onMount(initInstall);
+	onMount(() => {
+		initInstall();
+		// Android hat die App während der Fotoauswahl beendet und auf der Startseite neu gestartet:
+		// einmal zurück zum Monat, dort wird die Auswahl wiederhergestellt
+		if (data.user)
+			void loadDraft(data.user.id).then(async (d) => {
+				if (!d || d.redirected || location.pathname === d.path) return;
+				await markRedirected(d);
+				await goto(d.path, { replaceState: true });
+			});
+	});
 
 	const gid = $derived(page.params.gid ?? data.groups[0]?.id);
 	const group = $derived(data.groups.find((g) => g.id === gid));

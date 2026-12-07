@@ -494,6 +494,80 @@ try {
 		await p.context().close();
 	});
 
+	await t.test('Android beendet die App während der Fotoauswahl: Neustart führt zurück, Auswahl ist wieder da', async () => {
+		await admin.post('/groups?/create', { name: 'Neustarttest' });
+		const g = srv.one("select id from groups where name='Neustarttest'").id;
+		const monat = `/g/${g}/${Y}/${M}`;
+		const p = await ctx(admin, { width: 390, height: 844 });
+		await go(p, monat);
+		await p.setInputFiles('input[name=main]', { name: 'haupt.jpg', mimeType: 'image/jpeg', buffer: jpg });
+		await p.fill('input[name=title]', 'Mein Titel');
+		await p.setInputFiles('input[name=extras]', [
+			{ name: 'extra1.jpg', mimeType: 'image/jpeg', buffer: jpg2 },
+			{ name: 'extra2.jpg', mimeType: 'image/jpeg', buffer: jpg }
+		]);
+		await p.waitForTimeout(300); // Entwurf wird asynchron gespeichert
+		// „Neustart“: App öffnet sich auf der Startseite (start_url "/") – kompletter Seitenaufbau
+		await p.goto(base + '/');
+		await p.waitForURL(`**${monat}`);
+		await p.waitForSelector('text=Deine Auswahl wurde wiederhergestellt');
+		eq(await p.$eval('input[name=main]', (i) => i.files.length), 1, 'Hauptbild');
+		eq(await p.$eval('input[name=extras]', (i) => i.files.length), 2, 'Extras');
+		eq(await p.inputValue('input[name=title]'), 'Mein Titel', 'Titel');
+		eq(await p.locator('.picker-frame img').count(), 1, 'Vorschau');
+		await axe(p, 'Upload mit wiederhergestellter Auswahl');
+		await p.getByRole('button', { name: 'Hochladen & aufdecken' }).click();
+		await p.waitForSelector('text=Hochgeladen!');
+		const e = srv.one('select id, title from entries where group_id=?', g);
+		eq(e.title, 'Mein Titel');
+		eq(srv.q('select 1 from photos where entry_id=?', e.id).length, 3, 'Hauptbild + 2 Extras gespeichert');
+		// danach kein erneuter Sprung: Entwurf ist gelöscht
+		await p.goto(base + '/');
+		await p.waitForLoadState('networkidle');
+		assert(!p.url().endsWith(monat), `wieder umgeleitet: ${p.url()}`);
+		assert(p.consoleErrors.length === 0, p.consoleErrors.join('\n'));
+		await p.context().close();
+	});
+
+	await t.test('Entwurf: bewusst weggegangen oder veraltet → kein Sprung zurück', async () => {
+		await admin.post('/groups?/create', { name: 'Entwurftest' });
+		const g = srv.one("select id from groups where name='Entwurftest'").id;
+		const monat = `/g/${g}/${Y}/${M}`;
+		const p = await ctx(admin, { width: 390, height: 844 });
+		await go(p, monat);
+		await p.setInputFiles('input[name=main]', { name: 'x.jpg', mimeType: 'image/jpeg', buffer: jpg });
+		await p.waitForTimeout(300);
+		// in der App zur Jahresansicht → Entwurf verworfen
+		await p.getByRole('link', { name: 'Zur Jahresübersicht' }).click();
+		await p.waitForURL(`**/g/${g}/${Y}`);
+		await p.waitForTimeout(300);
+		await p.goto(base + '/');
+		await p.waitForLoadState('networkidle');
+		assert(!p.url().endsWith(monat), 'nach bewusstem Verlassen umgeleitet');
+		// Entwurf älter als 30 Minuten → verworfen
+		await go(p, monat);
+		await p.setInputFiles('input[name=main]', { name: 'y.jpg', mimeType: 'image/jpeg', buffer: jpg });
+		await p.waitForTimeout(300);
+		await p.evaluate(
+			() =>
+				new Promise((res, rej) => {
+					const r = indexedDB.open('unser-jahr', 1);
+					r.onsuccess = () => {
+						const tx = r.result.transaction('drafts', 'readwrite');
+						const st = tx.objectStore('drafts');
+						const g = st.get('upload');
+						g.onsuccess = () => st.put({ ...g.result, savedAt: Date.now() - 31 * 60 * 1000 }, 'upload');
+						tx.oncomplete = () => res(null);
+						tx.onerror = () => rej(tx.error);
+					};
+				})
+		);
+		await p.goto(base + '/');
+		await p.waitForLoadState('networkidle');
+		assert(!p.url().endsWith(monat), 'veralteter Entwurf hat umgeleitet');
+		await p.context().close();
+	});
+
 	await t.test('Animationen respektieren „Bewegung reduzieren“', async () => {
 		const p = await ctx(admin, { width: 1440, height: 900 }, { reducedMotion: 'reduce' });
 		await go(p, pages.jahr);
