@@ -9,6 +9,7 @@
 	import MonthEntries from '#lib/components/MonthEntries.svelte';
 	import Lightbox from '#lib/components/Lightbox.svelte';
 	import YearAgo from '#lib/components/YearAgo.svelte';
+	import ImmichPicker, { type PickedAsset } from '#lib/components/ImmichPicker.svelte';
 	let { data, form } = $props();
 
 	const images = $derived(monthImages(data.people));
@@ -36,7 +37,11 @@
 	let extrasError = $state('');
 	let sizeError = $state('');
 	let mainFile: File | null = null;
-	let extraFiles: File[] = [];
+	let extraFiles = $state<File[]>([]);
+	let immichMain = $state<PickedAsset | null>(null);
+	let immichExtras = $state<PickedAsset[]>([]);
+	let mainPicker: ImmichPicker | undefined = $state();
+	let extrasPicker: ImmichPicker | undefined = $state();
 	let restored = $state(false);
 	let mainInput: HTMLInputElement | undefined = $state();
 	let extrasInput: HTMLInputElement | undefined = $state();
@@ -47,7 +52,7 @@
 	/** Auswahl sofort auf dem Gerät sichern – Android beendet die App manchmal, während die Fotoauswahl offen ist */
 	function persist() {
 		if (!data.user) return;
-		void saveDraft({ userId: data.user.id, path, main: mainFile, extras: extraFiles, title: titleInput?.value ?? '', note: noteInput?.value ?? '' });
+		void saveDraft({ userId: data.user.id, path, main: mainFile, extras: [...extraFiles], immichMain: immichMain && { ...immichMain }, immichExtras: immichExtras.map((a) => ({ ...a })), title: titleInput?.value ?? '', note: noteInput?.value ?? '' });
 	}
 
 	// Nach einem Neustart der App: Auswahl für diesen Monat wiederherstellen
@@ -62,9 +67,14 @@
 			if (hasMine) return void clearDraft();
 			if (d.main && setFiles(mainInput, [d.main])) applyMain(d.main);
 			if (d.extras.length && setFiles(extrasInput, d.extras)) applyExtras(d.extras);
+			if (data.immich === 'on') {
+				if (d.immichMain && !d.main) pickImmichMain(d.immichMain);
+				if (d.immichExtras?.length) immichExtras = d.immichExtras;
+				checkExtras();
+			}
 			if (titleInput && !titleInput.value) titleInput.value = d.title;
 			if (noteInput && !noteInput.value) noteInput.value = d.note;
-			restored = !!(d.main || d.extras.length || d.title || d.note);
+			restored = !!(d.main || d.extras.length || d.immichMain || d.immichExtras?.length || d.title || d.note);
 		});
 	});
 
@@ -83,6 +93,8 @@
 			mainName = '';
 			mainFile = null;
 			extraFiles = [];
+			immichMain = null;
+			immichExtras = [];
 			extrasError = '';
 			sizeError = '';
 			uploading = false;
@@ -106,6 +118,7 @@
 
 	function applyMain(f: File | undefined) {
 		if (mainPreview) URL.revokeObjectURL(mainPreview);
+		if (f) immichMain = null;
 		mainPreview = f && previewable(f) ? URL.createObjectURL(f) : null;
 		mainName = f?.name ?? '';
 		mainFile = f ?? null;
@@ -113,8 +126,36 @@
 	}
 	function applyExtras(files: File[]) {
 		extraFiles = files;
-		extrasError = extraFiles.length > 3 ? `Höchstens 3 Extras – du hast ${extraFiles.length} ausgewählt.` : '';
+		checkExtras();
 		checkSizes();
+	}
+	function checkExtras() {
+		const n = extraFiles.length + immichExtras.length;
+		extrasError = n > 3 ? `Höchstens 3 Extras – du hast ${n} ausgewählt.` : '';
+	}
+	/** Hauptbild aus Immich: Vorschau kommt über Unser Jahr, die Datei-Auswahl wird geleert */
+	function pickImmichMain(a: PickedAsset) {
+		if (mainPreview) URL.revokeObjectURL(mainPreview);
+		if (mainInput) mainInput.value = '';
+		mainFile = null;
+		immichMain = a;
+		mainPreview = `/immich/thumb/${a.id}?size=preview`;
+		mainName = a.name;
+		checkSizes();
+	}
+	function onImmichMain([a]: PickedAsset[]) {
+		pickImmichMain(a);
+		persist();
+	}
+	function onImmichExtras(list: PickedAsset[]) {
+		immichExtras = [...immichExtras, ...list].slice(0, 3);
+		checkExtras();
+		persist();
+	}
+	function dropImmichExtra(id: string) {
+		immichExtras = immichExtras.filter((a) => a.id !== id);
+		checkExtras();
+		persist();
 	}
 	function onMain(e: Event) {
 		applyMain((e.currentTarget as HTMLInputElement).files?.[0]);
@@ -170,8 +211,9 @@
 			{#if form?.error}<p class="error" role="alert">{form.error}</p>{/if}
 			{#if restored}<p class="success" role="status">Deine Auswahl wurde wiederhergestellt – du kannst direkt hochladen.</p>{/if}
 			<div class="upload-grid">
+				<div class="picker-col">
 				<label class="picker polaroid">
-					<input bind:this={mainInput} class="sr-only" type="file" name="main" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif" required onchange={onMain} />
+					<input bind:this={mainInput} class="sr-only" type="file" name="main" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif" required={!immichMain} onchange={onMain} />
 					<span class="picker-frame" class:has={mainPreview || mainName}>
 						{#if mainPreview}
 							<img src={mainPreview} alt="Vorschau des ausgewählten Bildes" />
@@ -181,14 +223,34 @@
 							<span class="picker-hint"><Icon name="camera" size={28} />Hauptbild wählen</span>
 						{/if}
 					</span>
-					<span class="caption">Du</span>
+					<span class="caption">Du{immichMain ? ' · aus Immich' : ''}</span>
 				</label>
+				{#if data.immich === 'on'}
+					<button class="btn block" type="button" onclick={() => mainPicker?.open()}>Hauptbild aus Immich</button>
+				{:else if data.immich === 'setup'}
+					<a class="muted small center" href="/settings#immich-h">Bilder aus Immich? In den Einstellungen verbinden</a>
+				{/if}
+				</div>
 				<div class="stack fields">
 					<label class="field">Titel<input bind:this={titleInput} oninput={persist} name="title" maxlength="80" placeholder="Was war das Highlight?" value={(form as any)?.title ?? ''} /></label>
 					<label class="field">Notiz<textarea bind:this={noteInput} oninput={persist} name="note" rows="3" maxlength="500" placeholder={data.prompt ? 'Deine Antwort auf die Frage – oder ein, zwei Sätze für später' : 'Ein, zwei Sätze für später'}>{(form as any)?.note ?? ''}</textarea></label>
 					<label class="field">Extras (optional, max. 3)
 						<input bind:this={extrasInput} type="file" name="extras" multiple accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif" onchange={onExtras} />
 					</label>
+					{#if data.immich === 'on'}
+						{#if immichExtras.length}
+							<ul class="chips" aria-label="Extras aus Immich">
+								{#each immichExtras as a (a.id)}
+									<li><img src={`/immich/thumb/${a.id}`} alt="" /><span>{a.name}</span><button class="btn" type="button" aria-label={`${a.name} entfernen`} onclick={() => dropImmichExtra(a.id)}>×</button></li>
+								{/each}
+							</ul>
+						{/if}
+						{#if extraFiles.length + immichExtras.length < 3}
+							<button class="btn" type="button" onclick={() => extrasPicker?.open()}>Extras aus Immich</button>
+						{/if}
+					{/if}
+					{#if immichMain}<input type="hidden" name="immichMain" value={immichMain.id} />{/if}
+					{#each immichExtras as a (a.id)}<input type="hidden" name="immichExtras" value={a.id} />{/each}
 					{#if extrasError}<p class="error" role="alert">{extrasError}</p>{/if}
 					{#if sizeError}<p class="error" role="alert">{sizeError}</p>{/if}
 					<p class="muted small"><Icon name="lock" size={14} /> Nach dem Hochladen ist der Eintrag fest. Ändern kann nur ein Admin.</p>
@@ -198,6 +260,18 @@
 				</div>
 			</div>
 		</form>
+		{#if data.immich === 'on'}
+			<ImmichPicker bind:this={mainPicker} year={data.year} month={data.month} onpick={onImmichMain} />
+			<ImmichPicker
+				bind:this={extrasPicker}
+				year={data.year}
+				month={data.month}
+				max={Math.max(1, 3 - extraFiles.length - immichExtras.length)}
+				multi
+				taken={[...(immichMain ? [immichMain.id] : []), ...immichExtras.map((a) => a.id)]}
+				onpick={onImmichExtras}
+			/>
+		{/if}
 	{/if}
 
 	{#if data.hasMine && data.prompt}
@@ -281,9 +355,45 @@
 		flex-wrap: wrap;
 		gap: 24px;
 	}
-	.picker {
+	.picker-col {
 		flex: 0 1 280px;
 		margin: 0 auto;
+		display: flex;
+		flex-direction: column;
+		gap: 12px;
+	}
+	.center {
+		align-self: center;
+		text-align: center;
+	}
+	.chips {
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+	.chips li {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		min-width: 0;
+	}
+	.chips img {
+		width: 40px;
+		height: 40px;
+		object-fit: cover;
+		border-radius: 6px;
+	}
+	.chips span {
+		flex: 1;
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.picker {
 		cursor: pointer;
 		transform: rotate(-1.5deg);
 	}

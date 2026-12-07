@@ -5,10 +5,12 @@
 //   npm run build && node tests/fuzz.mjs [Anzahl Runden, Standard 1]
 import sharp from 'sharp';
 import { startServer, Client, makeRunner, assert, eq, period, setupCouple } from './harness.mjs';
+import { startImmichMock, KEYS as IMMICH_KEYS } from './immich-mock.mjs';
 
 const t = makeRunner();
 const ROUNDS = Number(process.argv[2] ?? 1);
-const srv = await startServer({ UJ_DISABLE_SCHEDULER: '1' });
+const immich = await startImmichMock({ year: period.Y - 1 });
+const srv = await startServer({ UJ_DISABLE_SCHEDULER: '1', IMMICH_URL: immich.base });
 const { base } = srv;
 const { Y, M } = period;
 
@@ -76,14 +78,17 @@ const enc = (v) => {
 		return '%ED%A0%80';
 	}
 };
+// echte Immich-IDs, damit auch die Wege bis zu Immich geprüft werden
+NASTY.push(...Object.values(immich.ids), immich.album);
 const value = () => (rnd() < 0.8 ? pick(NASTY) : Array.from({ length: Math.floor(rnd() * 40) }, () => String.fromCharCode(Math.floor(rnd() * 0xffff))).join(''));
 
 const problems = [];
 const STACK = /node_modules|at async |at Object\.|SqliteError|TypeError:|ReferenceError:|RangeError:|\.ts:\d+:\d+/;
 async function check(label, res) {
 	const body = await res.text().catch(() => '');
-	// 502 bei Kacheln ist gewollt: in der Testumgebung gibt es keinen Kachel-Server
-	if (res.status >= 500 && !(res.status === 502 && label.includes('/api/tiles/'))) problems.push(`${label} → ${res.status}: ${body.slice(0, 160)}`);
+	// 502 bei Kacheln ist gewollt: in der Testumgebung gibt es keinen Kachel-Server;
+	// bei /immich/ liefert der Test-Immich für Videos kein Rasterbild – 502 ist dort die richtige Antwort
+	if (res.status >= 500 && !(res.status === 502 && (label.includes('/api/tiles/') || label.includes('/immich/thumb/')))) problems.push(`${label} → ${res.status}: ${body.slice(0, 160)}`);
 	else if (STACK.test(body)) problems.push(`${label} → Stacktrace/Fehlerdetails in der Antwort: ${body.match(STACK)[0]}`);
 	return res.status;
 }
@@ -99,6 +104,7 @@ try {
 	}
 	const pid = srv.one('select id from photos limit 1').id;
 	token = /uj_[A-Za-z0-9_-]{40,}/.exec((await chris.action('/settings?/createToken', { name: 'HA' })).data)[0];
+	await chris.action('/settings?/immichSave', { key: IMMICH_KEYS.chris });
 
 	const GET = [
 		'/',
@@ -126,6 +132,9 @@ try {
 		'/api/ha/status',
 		'/api/ha/photos',
 		'/api/ha/photo/{pid}',
+		'/immich/assets',
+		'/immich/albums',
+		'/immich/thumb/{x}',
 		'/auth/oidc',
 		'/auth/oidc/callback'
 	];
@@ -137,14 +146,14 @@ try {
 		'/invite/{x}': ['register', ['name', 'email', 'password']],
 		'/groups': ['create', ['name']],
 		'/settings': [
-			['notifyPrefs', 'createToken', 'deleteToken', 'addChannel', 'toggleChannel', 'deleteChannel', 'testChannel', 'profile', 'password'],
-			['name', 'id', 'type', 'url', 'topic', 'token', 'secret', 'accent', 'current', 'password', 'repeat', 'channelId', 'reminder', 'uploads']
+			['notifyPrefs', 'createToken', 'deleteToken', 'addChannel', 'toggleChannel', 'deleteChannel', 'testChannel', 'profile', 'password', 'immichSave'],
+			['name', 'id', 'type', 'url', 'topic', 'token', 'secret', 'accent', 'current', 'password', 'repeat', 'channelId', 'reminder', 'uploads', 'key']
 		],
 		'/g/{gid}/settings': [
 			['rename', 'setPrompts', 'invite', 'setRole', 'restore', 'purge', 'resetLink', 'revoke'],
 			['name', 'uses', 'userId', 'role', 'trashId', 'token', 'prompts', 'confirmName']
 		],
-		'/g/{gid}/{y}/{m}': [['react', 'comment', 'uncomment', 'remove', 'upload'], ['entryId', 'type', 'text', 'reason', 'title', 'note']],
+		'/g/{gid}/{y}/{m}': [['react', 'comment', 'uncomment', 'remove', 'upload'], ['entryId', 'type', 'text', 'reason', 'title', 'note', 'immichMain', 'immichExtras']],
 		'/g/{gid}/{y}/bilderrahmen': [['save', 'reset'], ['photoId', 'format', 'x', 'y', 'w', 'h']]
 	};
 	const ENDPOINTS_POST = ['/g/{gid}/{y}/kalender/pdf', '/api/push'];
@@ -158,7 +167,7 @@ try {
 			.replaceAll('{x}', enc(value()));
 	const query = () => {
 		const q = new URLSearchParams();
-		for (let i = Math.floor(rnd() * 4); i > 0; i--) q.append(pick(['format', 'bilder', 'beschnitt', 'group', 'scope', 'w', 'h', 'fit', 'bg', 'crop', 'next', 'extras', 'code', 'state', 'x']), value());
+		for (let i = Math.floor(rnd() * 4); i > 0; i--) q.append(pick(['format', 'bilder', 'beschnitt', 'group', 'scope', 'page', 'fav', 'album', 'year', 'month', 'size', 'w', 'h', 'fit', 'bg', 'crop', 'next', 'extras', 'code', 'state', 'x']), value());
 		const s = q.toString();
 		return s ? `?${s}` : '';
 	};
@@ -235,5 +244,6 @@ try {
 	const failed = t.summary();
 	if (failed) console.log('\n--- Server-Log ---\n' + srv.log.slice(-4000));
 	srv.stop();
+	await immich.stop();
 	process.exit(failed ? 1 : 0);
 }

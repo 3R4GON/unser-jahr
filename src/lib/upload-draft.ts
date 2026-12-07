@@ -11,12 +11,17 @@ export type UploadDraft = {
 	path: string;
 	main: File | null;
 	extras: File[];
+	/** aus Immich gewählt (nur IDs, die Originale holt der Server) */
+	immichMain?: ImmichPick | null;
+	immichExtras?: ImmichPick[];
 	title: string;
 	note: string;
 	savedAt: number;
 	/** schon einmal nach einem Neustart dorthin zurückgeleitet (keine Schleife) */
 	redirected: boolean;
 };
+
+export type ImmichPick = { id: string; name: string; date: string | null };
 
 export const DRAFT_MAX_AGE = 30 * 60 * 1000;
 const DB = 'unser-jahr';
@@ -64,7 +69,7 @@ export async function loadDraft(userId: string): Promise<UploadDraft | null> {
 }
 
 export async function saveDraft(d: Omit<UploadDraft, 'savedAt' | 'redirected'>) {
-	if (!d.main && !d.extras.length && !d.title && !d.note) return clearDraft();
+	if (!d.main && !d.extras.length && !d.immichMain && !d.immichExtras?.length && !d.title && !d.note) return clearDraft();
 	await run('readwrite', (s) => s.put({ ...d, savedAt: Date.now(), redirected: false }, KEY));
 }
 

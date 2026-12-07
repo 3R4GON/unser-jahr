@@ -262,6 +262,36 @@
 		{/if}
 	</section>
 
+	{#if data.immich}
+		<section class="card stack" aria-labelledby="immich-h">
+			<h2 id="immich-h">Immich</h2>
+			<p class="muted">
+				Beim Hochladen kannst du Fotos direkt aus deiner Immich-Bibliothek wählen. Unser Jahr holt das Original selbst von
+				<code>{data.immich.url}</code> – dein Handy muss nichts hochladen.
+			</p>
+			{#if f?.immichError}<p class="error" role="alert">{f.immichError}</p>{/if}
+			{#if f?.immichSaved}<p class="success" role="status">Mit Immich verbunden.</p>{/if}
+			{#if data.immich.connected}
+				<div class="row">
+					<p class="grow"><strong>Verbunden.</strong> <span class="muted small">Der Schlüssel ist verschlüsselt gespeichert und wird nicht mehr angezeigt.</span></p>
+					<form method="POST" action="?/immichRemove" use:enhance>
+						<button class="btn danger" type="submit">Trennen</button>
+					</form>
+				</div>
+			{/if}
+			<form method="POST" action="?/immichSave" use:enhance class="stack">
+				<label class="field">{data.immich.connected ? 'Neuer API-Schlüssel' : 'API-Schlüssel'}
+					<input name="key" type="password" autocomplete="off" spellcheck="false" required maxlength="300" placeholder="aus Immich: Kontoeinstellungen → API-Schlüssel" />
+				</label>
+				<p class="muted small">
+					In Immich unter <strong>Kontoeinstellungen → API-Schlüssel → Neuer API-Schlüssel</strong> anlegen. Es reichen die Rechte
+					<code>asset.read</code>, <code>asset.view</code> und <code>asset.download</code>, für die Albenauswahl zusätzlich <code>album.read</code>.
+				</p>
+				<button class="btn primary" type="submit">{data.immich.connected ? 'Schlüssel ersetzen' : 'Verbinden'}</button>
+			</form>
+		</section>
+	{/if}
+
 	<section class="card stack" aria-labelledby="app-h">
 		<h2 id="app-h">Als App nutzen</h2>
 		{#if install.installed}

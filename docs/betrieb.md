@@ -40,6 +40,7 @@ Neue SSO-User brauchen einen Einladungslink, außer `OIDC_AUTO_REGISTER=true`. B
 | `SMTP_HOST` / `SMTP_PORT` / `SMTP_SECURE` / `SMTP_USER` / `SMTP_PASS` / `SMTP_FROM` | – | E-Mail-Versand (ohne `SMTP_HOST` kein E-Mail-Kanal) |
 | `VAPID_SUBJECT` | `ORIGIN` | Absenderkennung für Web Push. Schlüssel werden automatisch erzeugt (`data/db/vapid.json`) oder über `VAPID_PUBLIC_KEY`/`VAPID_PRIVATE_KEY` gesetzt |
 | `NOTIFY_ALLOWED_HOSTS` | – | Optional: nur diese Hosts als Ziel für ntfy/Gotify/Webhook erlauben |
+| `IMMICH_URL` | – | Optional: Adresse eures Immich-Servers, wie der Container sie erreicht (z. B. `http://192.168.1.20:2283`). Schaltet „Bilder aus Immich“ frei; jede Person hinterlegt unter **Konto → Immich** ihren eigenen API-Schlüssel |
 | `MAP_TILE_URL` | `https://tile.openstreetmap.org/{z}/{x}/{y}.png` | Kachel-Server für die Karte (wird vom Container abgerufen und zwischengespeichert). `off` = Karte ohne Hintergrund |
 | `MAP_ATTRIBUTION` | `© OpenStreetMap-Mitwirkende` | Quellenangabe unter der Karte |
 | `MAP_TILE_CACHE_MB` | `300` | Größe des Kachel-Caches in `data/tiles` |
@@ -50,6 +51,7 @@ Neue SSO-User brauchen einen Einladungslink, außer `OIDC_AUTO_REGISTER=true`. B
 ```
 data/
 ├── db/app.sqlite              # Datenbank (WAL-Modus: app.sqlite-wal/-shm mitsichern)
+├── db/secret.key              # entschlüsselt die Immich-Schlüssel – mitsichern, sonst neu verbinden
 └── photos/
     ├── originals/<gruppe>/<jahr>/<monat>/   # unveränderte Originale (auch HEIC)
     ├── derived/                             # WebP-Varianten, regenerierbar

@@ -9,7 +9,7 @@
 
 Jede Person lädt pro Monat ein Foto hoch. Die Bilder der anderen werden erst sichtbar, wenn man selbst für den Monat hochgeladen hat. Am Jahresende gibt es den Rückblick als Story, PDF-Album und Wandkalender – und mit der Home-Assistant-Integration landen die Bilder auf eurem Display.
 
-- 📷 Monatsbild plus bis zu 3 Extras, auch HEIC vom iPhone
+- 📷 Monatsbild plus bis zu 3 Extras, auch HEIC vom iPhone – oder direkt aus Immich übernehmen
 - 🙈 Aufdecken-Regel: erst hochladen, dann die Bilder der anderen sehen
 - 🔔 Erinnerungen über ntfy, Gotify, E-Mail, Webhook oder Web Push
 - 💬 Reaktionen, Kommentare und eine „Frage des Monats“

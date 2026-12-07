@@ -17,6 +17,7 @@ import { str } from '#lib/server/forms.ts';
 import { ACCENTS } from '#lib/months.ts';
 import { recordAttempt, tooManyAttempts } from '#lib/server/ratelimit.ts';
 import { MAX_TOKENS, createToken, deleteToken, listTokens } from '#lib/server/api-tokens.ts';
+import { ImmichError, hasKey, immichBase, looksLikeKey, removeKey, saveKey, verifyKey } from '#lib/server/immich.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = ({ locals, url }) => {
@@ -52,7 +53,8 @@ export const load: PageServerLoad = ({ locals, url }) => {
 		origin: url.origin,
 		smtpEnabled: Boolean(config.smtp.host),
 		vapidPublicKey: vapidKeys().publicKey,
-		reminder: { daysBefore: config.reminders.daysBefore, hour: config.reminders.hour }
+		reminder: { daysBefore: config.reminders.daysBefore, hour: config.reminders.hour },
+		immich: immichBase ? { url: immichBase, connected: hasKey(locals.user!.id) } : null
 	};
 };
 
@@ -83,6 +85,27 @@ export const actions: Actions = {
 	deleteToken: async ({ request, locals }) => {
 		if (!deleteToken(locals.user!.id, str(await request.formData(), 'id', 20))) return fail(404, { tokenError: 'Token nicht gefunden.' });
 		return { tokenDeleted: true };
+	},
+	immichSave: async ({ request, locals }) => {
+		const me = locals.user!;
+		if (!immichBase) return fail(404, { immichError: 'Immich ist nicht eingerichtet.' });
+		const rl = `immich-key:${me.id}`;
+		if (tooManyAttempts(rl, 10)) return fail(429, { immichError: 'Zu viele Versuche. Bitte später erneut probieren.' });
+		recordAttempt(rl);
+		const key = str(await request.formData(), 'key', 300);
+		if (!looksLikeKey(key)) return fail(400, { immichError: 'Das sieht nicht nach einem Immich-API-Schlüssel aus.' });
+		try {
+			await verifyKey(key);
+		} catch (e) {
+			if (e instanceof ImmichError) return fail(400, { immichError: e.message });
+			throw e;
+		}
+		saveKey(me.id, key);
+		return { immichSaved: true };
+	},
+	immichRemove: async ({ locals }) => {
+		removeKey(locals.user!.id);
+		return { immichRemoved: true };
 	},
 	deleteAccount: async ({ request, locals, cookies }) => {
 		const me = locals.user!;

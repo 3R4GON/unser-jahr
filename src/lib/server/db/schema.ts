@@ -264,3 +264,12 @@ export const photoCrops = sqliteTable(
 	},
 	(t) => [primaryKey({ columns: [t.userId, t.photoId, t.aspectW, t.aspectH] })]
 );
+
+/** Immich-API-Schlüssel pro Person – AES-256-GCM verschlüsselt (Schlüssel in data/db/secret.key), nie im Klartext an den Browser */
+export const immichKeys = sqliteTable('immich_keys', {
+	userId: text('user_id')
+		.primaryKey()
+		.references(() => users.id, { onDelete: 'cascade' }),
+	keyEnc: text('key_enc').notNull(),
+	createdAt: ts('created_at').notNull()
+});

@@ -51,6 +51,10 @@ services:
       # TRASH_RETENTION_DAYS: "30"
       # UPLOAD_NOTIFY_DELAY_SECONDS: "120"   # „… hat hochgeladen“ bündeln
 
+      # --- Immich (optional) ---
+      # Bilder direkt aus Immich übernehmen; Adresse, unter der der Container Immich erreicht
+      # IMMICH_URL: "http://192.168.1.20:2283"
+
       # --- Karte ---
       # Kacheln holt der Container selbst (Internetzugang nötig) und speichert sie in data/tiles
       # MAP_TILE_URL: "https://tile.openstreetmap.org/{z}/{x}/{y}.png"   # "off" = ohne Kartenhintergrund

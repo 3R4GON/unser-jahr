@@ -12,6 +12,7 @@ import { str } from '#lib/server/forms.ts';
 import { config } from '#lib/server/config.ts';
 import { promptFor } from '#lib/server/prompts.ts';
 import { queueUploadNotice } from '#lib/server/couple-notify.ts';
+import { ImmichError, hasKey, immichEnabled, isAssetId, keyOf, original } from '#lib/server/immich.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 const MAX_EXTRAS = 3;
@@ -42,7 +43,9 @@ export const load: PageServerLoad = ({ params, locals }) => {
 	return {
 		...loadMonth(group, year, month, me, canModerate),
 		maxUploadMb: config.maxUploadMb,
-		maxRequestMb: config.maxRequestMb
+		maxRequestMb: config.maxRequestMb,
+		// 'off' = nicht eingerichtet, 'setup' = Admin hat Immich eingerichtet, ich aber noch keinen Schlüssel
+		immich: !immichEnabled() ? 'off' : hasKey(me.id) ? 'on' : 'setup'
 	};
 };
 
@@ -56,12 +59,30 @@ export const actions: Actions = {
 			return fail(409, { error: 'Für diesen Monat hast du bereits hochgeladen.' });
 
 		const fd = await request.formData();
-		const main = fd.get('main');
+		let main = fd.get('main');
 		const extras = fd.getAll('extras').filter((f): f is File => f instanceof File && f.size > 0);
 		const title = str(fd, 'title', 80);
 		const note = str(fd, 'note', 500);
-		if (!(main instanceof File) || main.size === 0) return fail(400, { error: 'Bitte ein Hauptbild auswählen.', title, note });
-		if (extras.length > MAX_EXTRAS) return fail(400, { error: `Höchstens ${MAX_EXTRAS} Extras pro Monat.`, title, note });
+		// Bilder aus Immich: nur IDs kommen vom Browser, die Originale holt der Server selbst
+		const immichMain = str(fd, 'immichMain', 64);
+		const immichExtras = fd.getAll('immichExtras').map((x) => (typeof x === 'string' ? x : ''));
+		const hasMain = main instanceof File && main.size > 0;
+		if ((immichMain && (hasMain || !isAssetId(immichMain))) || !immichExtras.every(isAssetId) || immichExtras.length > MAX_EXTRAS)
+			return fail(400, { error: 'Ungültige Auswahl aus Immich.', title, note });
+		if (!hasMain && !immichMain) return fail(400, { error: 'Bitte ein Hauptbild auswählen.', title, note });
+		if (extras.length + immichExtras.length > MAX_EXTRAS) return fail(400, { error: `Höchstens ${MAX_EXTRAS} Extras pro Monat.`, title, note });
+		if (immichMain || immichExtras.length) {
+			const key = immichEnabled() ? keyOf(me.id) : null;
+			if (!key) return fail(400, { error: 'Bitte zuerst in den Einstellungen mit Immich verbinden.', title, note });
+			try {
+				if (immichMain) main = await original(key, immichMain);
+				for (const id of immichExtras) extras.push(await original(key, id));
+			} catch (e) {
+				if (e instanceof ImmichError) return fail(e.status === 404 ? 400 : 502, { error: e.message, title, note });
+				throw e;
+			}
+		}
+		if (!(main instanceof File)) return fail(400, { error: 'Bitte ein Hauptbild auswählen.', title, note });
 
 		const stored: ProcessedPhoto[] = [];
 		try {

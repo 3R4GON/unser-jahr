@@ -10,6 +10,7 @@ import { chromium } from 'playwright-core';
 import sharp from 'sharp';
 import { startTileMock } from './tile-mock.mjs';
 import { startServer, Client, makeRunner, assert, eq, period, root } from './harness.mjs';
+import { startImmichMock, KEYS as IMMICH_KEYS } from './immich-mock.mjs';
 
 const require = createRequire(import.meta.url);
 const axeSource = fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
@@ -22,7 +23,8 @@ if (!CHROME) {
 const { Y, M, prev } = period;
 const prev2 = prev.m === 1 ? { y: prev.y - 1, m: 12 } : { y: prev.y, m: prev.m - 1 };
 const tileMock = await startTileMock();
-const srv = await startServer({ MAX_UPLOAD_MB: '2', MAP_TILE_URL: tileMock.url, UJ_DISABLE_SCHEDULER: '1' });
+const immich = await startImmichMock({ year: Y - 1 });
+const srv = await startServer({ MAX_UPLOAD_MB: '2', MAP_TILE_URL: tileMock.url, UJ_DISABLE_SCHEDULER: '1', IMMICH_URL: immich.base });
 const { base } = srv;
 const t = makeRunner();
 
@@ -52,6 +54,7 @@ await partner.action(`/g/${gid}/${Y}/${M}?/upload`, form(jpg2, 'image/jpeg', 'b.
 const samEntry = srv.one("select e.id from entries e join users u on u.id=e.user_id where u.email='sam@example.com' and e.year=? and e.month=?", prev.y, prev.m).id;
 await admin.action(`/g/${gid}/${prev.y}/${prev.m}?/react`, { entryId: samEntry, type: 'heart' });
 await admin.action(`/g/${gid}/${prev.y}/${prev.m}?/comment`, { entryId: samEntry, text: 'Wunderschön!' });
+await admin.action('/settings?/immichSave', { key: IMMICH_KEYS.chris });
 await admin.action('/settings?/addChannel', { type: 'ntfy', server: 'https://ntfy.example', topic: 'jahr-chris' });
 // Papierkorb-Eintrag und „Vor einem Jahr“ für die Prüfungen
 await partner.action(`/g/${gid}/${prev2.y}/${prev2.m}?/upload`, form(jpg, 'image/jpeg', 'c.jpg', [], 'Wird entfernt'));
@@ -742,6 +745,57 @@ try {
 		}
 	});
 
+	await t.test('Immich: Vorauswahl des Monats, „Alle Bilder“ für kopierte Fotos, Extras, Neustart, Hochladen', async () => {
+		immich.assets.delete(immich.ids.notImage); // ohne Vorschaubild – erzeugt absichtlich einen 502 (Pentest)
+		for (const [i, vp] of [{ width: 390, height: 844 }, { width: 1280, height: 900 }].entries()) {
+			await admin.post('/groups?/create', { name: `Immichtest ${i}` });
+			const g = srv.one('select id from groups where name=?', `Immichtest ${i}`).id;
+			const monat = `/g/${g}/${Y - 1}/3`;
+			const p = await ctx(admin, vp);
+			await go(p, monat);
+			await p.getByRole('button', { name: 'Hauptbild aus Immich' }).click();
+			const dlg = p.getByRole('dialog', { name: 'Hauptbild aus Immich' });
+			await dlg.waitFor();
+			await p.waitForFunction(() => document.querySelectorAll('.immich-dialog .tile img').length === 3);
+			await p.waitForFunction(() => [...document.querySelectorAll('.immich-dialog .tile img')].every((i) => i.complete && i.naturalWidth > 0));
+			await axe(p, `Immich-Auswahl ${vp.width}px`);
+			// kopiertes Bild hat ein Datum im Folgejahr → nur unter „Alle Bilder“
+			eq(await dlg.getByRole('button', { name: /Kopie von Urlaub/ }).count(), 0, 'kopiertes Bild schon in der Vorauswahl');
+			await dlg.getByRole('button', { name: 'Alle Bilder' }).click();
+			await dlg.getByRole('button', { name: 'Mehr laden' }).waitFor();
+			await dlg.getByRole('button', { name: /Kopie von Urlaub/ }).click();
+			assert(!(await dlg.isVisible()), 'Dialog bleibt offen');
+			assert((await p.locator('.picker-frame img').getAttribute('src')).startsWith('/immich/thumb/'), 'Vorschau');
+			await p.getByText('Du · aus Immich').waitFor();
+			// Extras: zwei aus Immich wählen
+			await p.getByRole('button', { name: 'Extras aus Immich' }).click();
+			const ex = p.getByRole('dialog', { name: /Extras aus Immich/ });
+			await ex.waitFor();
+			await p.waitForFunction(() => document.querySelectorAll('.immich-dialog[open] .tile').length >= 2);
+			const tiles = ex.locator('.tile');
+			await tiles.nth(0).click();
+			await tiles.nth(1).click();
+			await ex.getByRole('button', { name: '2 übernehmen' }).click();
+			eq(await p.locator('.chips li').count(), 2, 'Extras-Liste');
+			// Neustart der App: Immich-Auswahl kommt zurück
+			await p.waitForTimeout(300);
+			await p.goto(base + '/');
+			await p.waitForURL(`**${monat}`);
+			await p.waitForSelector('text=Deine Auswahl wurde wiederhergestellt');
+			eq(await p.locator('.chips li').count(), 2, 'Extras nach Neustart');
+			await p.getByText('Du · aus Immich').waitFor();
+			await p.getByRole('button', { name: 'Hochladen & aufdecken' }).click();
+			await p.waitForSelector('text=Hochgeladen!');
+			const e = srv.one('select id, month from entries where group_id=?', g);
+			eq(e.month, 3, 'Monat der Seite, nicht das Datum aus Immich');
+			const names = srv.q('select original_name from photos where entry_id=? order by position', e.id).map((r) => r.original_name);
+			eq(names[0], 'Kopie von Urlaub.jpg');
+			eq(names.length, 3, 'Hauptbild + 2 Extras');
+			assert(p.consoleErrors.length === 0, p.consoleErrors.join('\n'));
+			await p.context().close();
+		}
+	});
+
 	await t.test('keine Konsolenfehler auf allen Seiten', async () => {
 		const p = await ctx(admin);
 		for (const url of Object.values(pages)) await go(p, url);
@@ -754,5 +808,6 @@ try {
 	if (failed) console.log('\n--- Server-Log ---\n' + srv.log.slice(-2000));
 	srv.stop();
 	tileMock.stop();
+	await immich.stop();
 	process.exitCode = failed ? 1 : 0;
 }

@@ -59,6 +59,15 @@ Unter **Jahr → Wandkalender** entsteht aus den Monatsbildern ein Kalender-PDF 
 - Letzter Schritt vor dem PDF: **Bildausschnitte prüfen** – alle Bilder (Deckblatt und Monate) erscheinen als Vorschau im exakten Seitenformat; pro Bild lässt sich der Ausschnitt verschieben/zoomen oder auf „Automatisch“ zurücksetzen. Gespeichert wird pro Person, Bild und Seitenverhältnis – Bilderrahmen-Ausschnitte bleiben unberührt
 - Höchstens 3 Kalender pro Minute und Person, 2 gleichzeitig auf dem Server
 
+## Bilder aus Immich
+
+Mit `IMMICH_URL` (siehe [Betrieb](betrieb.md#konfiguration)) lassen sich Bilder direkt aus der eigenen Immich-Bibliothek übernehmen.
+
+- **Verbinden:** In Immich unter *Kontoeinstellungen → API-Schlüssel* einen Schlüssel anlegen (Rechte `asset.read`, `asset.view`, `asset.download`, optional `album.read` für die Albenauswahl) und in Unser Jahr unter **Konto → Immich** eintragen. Jede Person nimmt ihren eigenen; man sieht nur die eigene Bibliothek (plus Partner-Freigaben in Immich).
+- **Auswählen:** Auf der Monatsseite **Hauptbild aus Immich** bzw. **Extras aus Immich**. Vorausgewählt sind die Fotos mit Aufnahmedatum im Monat. Unter **Alle Bilder** gibt es die ganze Bibliothek (neueste zuerst, „Mehr laden“) – für Bilder, die durch Kopieren ein falsches Datum bekommen haben. Filter: nur Favoriten, ein Album. Das Bild landet immer im Monat der Seite, egal welches Datum es in Immich hat.
+- **Mischen:** Hauptbild aus Immich und Extras vom Handy (oder umgekehrt) geht, insgesamt höchstens 3 Extras. Die Auswahl übersteht wie gewohnt einen Neustart der App.
+- **Technik & Sicherheit:** Unser Jahr holt das Original selbst von Immich – das Handy lädt nichts hoch. Es wird kopiert, Löschen in Immich ändert nichts. Der Schlüssel liegt AES-verschlüsselt in der Datenbank (Schlüsseldatei `data/db/secret.key`) und wird nie wieder angezeigt; Immich-Adresse, IDs und Antworten (Typ, Größe, Format) werden geprüft, Weiterleitungen nicht verfolgt. Videos werden nicht übernommen.
+
 ## Reaktionen & Kommentare
 
 Unter jedem aufgedeckten Bild der anderen gibt es fünf Reaktionen (❤️ 🥹 😂 😮 👍, eine pro Person) und ein Feld für einen kurzen Kommentar (max. 280 Zeichen, einer pro Person und Bild, änderbar). Auf das eigene Bild kann man antworten, aber nicht reagieren. Eigene Kommentare lassen sich löschen, Admins können jeden Kommentar in ihrer Gruppe entfernen (wird protokolliert). Auch hier gilt die Aufdecken-Regel: Wer für den Monat noch nichts hochgeladen hat, sieht weder Reaktionen noch Kommentare.

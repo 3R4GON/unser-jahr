@@ -36,6 +36,13 @@
       "when": 1796410722943,
       "tag": "0004_photo_crops",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1796656261262,
+      "tag": "0005_immich_keys",
+      "breakpoints": true
     }
   ]
 }
