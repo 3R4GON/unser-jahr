@@ -10,7 +10,7 @@
           "verify_ssl": "Verify certificate"
         },
         "data_description": {
-          "url": "e.g. https://jahr.home.lan",
+          "url": "e.g. {example_url}",
           "verify_ssl": "Only disable for self-signed certificates.",
           "token": "Starts with “uj_”. Shown only once."
         }
@@ -42,7 +42,7 @@
           "verify_ssl": "Verify certificate"
         },
         "data_description": {
-          "url": "e.g. https://jahr.home.lan",
+          "url": "e.g. {example_url}",
           "verify_ssl": "Only disable for self-signed certificates.",
           "token": "Starts with “uj_”. Shown only once."
         }

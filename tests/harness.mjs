@@ -7,6 +7,9 @@ import net from 'node:net';
 import { fileURLToPath } from 'node:url';
 import Database from 'better-sqlite3';
 
+// Tests und gestarteter Server rechnen in derselben Zeitzone – auch auf CI-Runnern ohne TZ (dort sonst UTC vs. Berlin)
+process.env.TZ ??= 'Europe/Berlin';
+
 export const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 export async function freePort() {

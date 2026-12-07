@@ -33,6 +33,8 @@ async def _start(hass: HomeAssistant) -> dict[str, Any]:
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
     assert result["type"] is FlowResultType.FORM
     assert result["step_id"] == "user"
+    # Beispieladresse kommt als Platzhalter (hassfest: keine URLs in Übersetzungen)
+    assert result["description_placeholders"] == {"example_url": "https://jahr.home.lan"}
     return result
 
 
@@ -142,6 +144,7 @@ async def test_reconfigure(hass: HomeAssistant, uj_server: dict[str, Any]) -> No
     entry = await _sam_entry(hass, uj_server)
     result = await _reconfigure(hass, entry)
     assert result["step_id"] == "reconfigure"
+    assert result["description_placeholders"] == {"example_url": "https://jahr.home.lan"}
     result = await hass.config_entries.flow.async_configure(result["flow_id"], _input(uj_server, "sam", url="http://127.0.0.1:1"))
     assert result["errors"] == {"base": "cannot_connect"}
     result = await hass.config_entries.flow.async_configure(result["flow_id"], _input(uj_server, "chris"))

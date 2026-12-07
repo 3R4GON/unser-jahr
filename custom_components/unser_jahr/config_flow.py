@@ -38,6 +38,8 @@ from .const import (
 )
 
 TOKEN_SELECTOR = selector.TextSelector(selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD))
+# hassfest verbietet Adressen in Übersetzungen – das Beispiel kommt als Platzhalter
+URL_PLACEHOLDER = {"example_url": "https://jahr.home.lan"}
 # Einrichten und Neu konfigurieren fragen dasselbe ab
 CONNECTION_SCHEMA = vol.Schema(
     {
@@ -101,6 +103,7 @@ class UnserJahrConfigFlow(ConfigFlow, domain=DOMAIN):
                 {k: v for k, v in (user_input or {}).items() if k != CONF_TOKEN},
             ),
             errors=errors,
+            description_placeholders=URL_PLACEHOLDER,
         )
 
     async def async_step_group(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
@@ -169,6 +172,7 @@ class UnserJahrConfigFlow(ConfigFlow, domain=DOMAIN):
                 {CONF_URL: entry.data[CONF_URL], CONF_VERIFY_SSL: entry.data[CONF_VERIFY_SSL]},
             ),
             errors=errors,
+            description_placeholders=URL_PLACEHOLDER,
         )
 
     @staticmethod

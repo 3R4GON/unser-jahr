@@ -240,6 +240,16 @@ def test_manifest_and_brand() -> None:
     for key in ("domain", "documentation", "issue_tracker", "version"):
         assert manifest[key], key
     assert manifest["issue_tracker"] == manifest["documentation"].rstrip("/") + "/issues"
+
+    # hassfest: keine Adressen in Übersetzungen (stattdessen description_placeholders)
+    def strings(node: Any) -> list[str]:
+        if isinstance(node, dict):
+            return [s for v in node.values() for s in strings(v)]
+        return [node] if isinstance(node, str) else []
+
+    for f in [base / "strings.json", *(base / "translations").glob("*.json")]:
+        urls = [t for t in strings(json.loads(f.read_text())) if "://" in t or "www." in t]
+        assert not urls, f"{f.name}: {urls}"
     assert manifest["categories"] == ["productivity_information.documents_photos"]
     assert manifest["connectivity"] == ["network"]
     assert list(manifest)[:2] == ["domain", "name"]

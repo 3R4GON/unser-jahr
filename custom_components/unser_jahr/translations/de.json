@@ -10,7 +10,7 @@
           "verify_ssl": "Zertifikat prüfen"
         },
         "data_description": {
-          "url": "z. B. https://jahr.home.lan",
+          "url": "z. B. {example_url}",
           "verify_ssl": "Nur bei selbstsignierten Zertifikaten ausschalten.",
           "token": "Beginnt mit „uj_“. Wird nur einmal angezeigt."
         }
@@ -42,7 +42,7 @@
           "verify_ssl": "Zertifikat prüfen"
         },
         "data_description": {
-          "url": "z. B. https://jahr.home.lan",
+          "url": "z. B. {example_url}",
           "verify_ssl": "Nur bei selbstsignierten Zertifikaten ausschalten.",
           "token": "Beginnt mit „uj_“. Wird nur einmal angezeigt."
         }
