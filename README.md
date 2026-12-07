@@ -12,23 +12,6 @@ mkdir -p data && sudo chown 1000:1000 data   # Container läuft als User "node" 
 docker compose up -d          # holt das fertige Image von ghcr.io (oder: build: . einschalten und --build)
 ```
 
-### Auf GitHub bereitstellen
-
-Ein **öffentliches** Repo enthält beides: die App (Image wird beim Release nach `ghcr.io` gebaut) und die Home-Assistant-Integration in `custom_components/` (holt sich der Marketplace/HACS direkt aus dem Release).
-
-```bash
-scripts/github-setup.sh <dein-github-name>     # Links, Codeowner, Image-Name eintragen
-git remote add origin git@github.com:<dein-github-name>/unser-jahr.git && git push -u origin main
-git tag -a v1.3.0 -m "Unser Jahr 1.3.0"           # erste Version – manifest und package.json stehen schon auf 1.3.0
-git push --tags                                 # dann auf GitHub aus dem Tag ein Release veröffentlichen
-```
-
-- `.github/workflows/ci.yml`: Tests (Node, pytest, ruff, mypy), HACS- und hassfest-Prüfung bei jedem Push
-- `.github/workflows/release.yml`: prüft Versionen, baut das Image (`:1.3.0`, `:1.3`, `:latest`), hängt `unser_jahr.zip` ans Release
-- Nächste Version: `scripts/release.sh 1.3.1`, pushen, Release veröffentlichen
-
-Beim ersten Aufruf landest du auf `/setup`. Dort legst du den Admin-Account und die erste Gruppe an. Danach unter **Gruppe → Einladen** einen Link erstellen und weitergeben.
-
 ### Hinter Nginx Proxy Manager
 
 - Proxy-Host auf `http://<docker-host>:3000`, SSL mit lokalem Zertifikat
