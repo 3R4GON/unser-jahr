@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import { goto } from '$app/navigation';
+	import { untrack } from 'svelte';
 	import Icon from '#lib/Icon.svelte';
 	import { monthName } from '#lib/months.ts';
 	import { monthImages } from '#lib/lightbox.ts';
@@ -35,6 +36,22 @@
 	let sizeError = $state('');
 	let mainFile: File | null = null;
 	let extraFiles: File[] = [];
+
+	// SvelteKit verwendet die Seite beim Wechsel über die Pfeile weiter – ohne Zurücksetzen
+	// stünde die Vorschau des vorigen Monats im Upload-Feld, obwohl keine Datei gewählt ist.
+	$effect.pre(() => {
+		void [data.group.id, data.year, data.month];
+		untrack(() => {
+			if (mainPreview) URL.revokeObjectURL(mainPreview);
+			mainPreview = null;
+			mainName = '';
+			mainFile = null;
+			extraFiles = [];
+			extrasError = '';
+			sizeError = '';
+			uploading = false;
+		});
+	});
 
 	const mb = (n: number) => (n / 1024 / 1024).toLocaleString('de-DE', { maximumFractionDigits: 1 });
 	/** Größen schon im Browser prüfen, damit niemand umsonst minutenlang hochlädt */

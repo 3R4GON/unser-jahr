@@ -465,6 +465,35 @@ try {
 		await p.context().close();
 	});
 
+	await t.test('Handy: nach dem Hochladen per Pfeil in einen offenen Monat → leeres Upload-Feld, Hochladen klappt', async () => {
+		// eigene Gruppe, damit alle Monate offen sind
+		await admin.post('/groups?/create', { name: 'Pfeiltest' });
+		const g = srv.one("select id from groups where name='Pfeiltest'").id;
+		const before = { y: M === 1 ? Y - 1 : Y, m: M === 1 ? 12 : M - 1 };
+		const p = await ctx(admin, { width: 390, height: 844 });
+		await go(p, `/g/${g}/${Y}/${M}`);
+		await p.setInputFiles('input[name=main]', { name: 'erstes.jpg', mimeType: 'image/jpeg', buffer: jpg });
+		await p.getByRole('button', { name: 'Hochladen & aufdecken' }).click();
+		await p.waitForSelector('text=Hochgeladen!');
+		// Pfeil „Vorheriger Monat“ oben rechts (clientseitige Navigation, kein Neuladen)
+		await p.evaluate(() => (window.__marker = 1));
+		await p.getByRole('link', { name: /Vorheriger Monat/ }).click();
+		await p.waitForURL(`**/g/${g}/${before.y}/${before.m}`);
+		await p.waitForSelector('form.upload');
+		eq(await p.evaluate(() => window.__marker), 1, 'Seite wurde neu geladen – Test prüft sonst nichts');
+		eq(await p.locator('.picker-frame img').count(), 0, 'alte Vorschau im neuen Monat');
+		assert(await p.getByText('Hauptbild wählen').isVisible(), 'Upload-Feld nicht leer');
+		eq(await p.locator('text=Hochgeladen!').count(), 0, 'Erfolgsmeldung aus dem anderen Monat');
+		assert(await p.getByRole('button', { name: 'Hochladen & aufdecken' }).isEnabled(), 'Button gesperrt');
+		// und hier lässt sich wieder ein eigenes Bild hochladen
+		await p.setInputFiles('input[name=main]', { name: 'zweites.jpg', mimeType: 'image/jpeg', buffer: jpg2 });
+		await p.getByRole('button', { name: 'Hochladen & aufdecken' }).click();
+		await p.waitForSelector('text=Hochgeladen!');
+		eq(srv.q('select 1 from entries where group_id=?', g).length, 2, 'Einträge in der Gruppe');
+		assert(p.consoleErrors.length === 0, p.consoleErrors.join('\n'));
+		await p.context().close();
+	});
+
 	await t.test('Animationen respektieren „Bewegung reduzieren“', async () => {
 		const p = await ctx(admin, { width: 1440, height: 900 }, { reducedMotion: 'reduce' });
 		await go(p, pages.jahr);
