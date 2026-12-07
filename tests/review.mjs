@@ -6,7 +6,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import sharp from 'sharp';
-import { startServer, Client, makeRunner, assert, eq, period } from './harness.mjs';
+import { startServer, Client, makeRunner, assert, eq, period, requireTools } from './harness.mjs';
+
+requireTools(['pdftotext', 'pdfinfo', 'pdfimages'], 'Paket poppler-utils installieren (z. B. sudo apt install poppler-utils)');
 
 const t = makeRunner();
 const { Y, M } = period;

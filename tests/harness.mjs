@@ -1,5 +1,5 @@
 // Gemeinsame Helfer für die Tests: Server mit Temp-Daten starten, HTTP-Client mit Cookies, Mini-Testframework.
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -154,6 +154,15 @@ export async function setupCouple(srv, { eve: withEve = false } = {}) {
 		await eve.post(`/invite/${srv.one('select token from invites where group_id=? and uses=0', other).token}?/register`, { name: 'Eve', email: 'eve@example.com', password: 'geheimgeheim3' });
 	}
 	return { chris, sam, eve, gid, other };
+}
+
+/** Bricht mit klarer Meldung ab, wenn ein Kommandozeilen-Werkzeug fehlt (statt „spawnSync … ENOENT“ mitten im Test). */
+export function requireTools(tools, hint) {
+	const missing = tools.filter((t) => spawnSync(t, ['-v'], { stdio: 'ignore' }).error);
+	if (missing.length) {
+		console.error(`Fehlt: ${missing.join(', ')} – ${hint}`);
+		process.exit(1);
+	}
 }
 
 export function makeRunner() {
