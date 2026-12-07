@@ -7,6 +7,7 @@ import { visiblePhoto } from '#lib/server/ha-photos.ts';
 import { recordAttempt, tooManyAttempts } from '#lib/server/ratelimit.ts';
 import { FRAMES } from '#lib/frames.ts';
 import { str } from '#lib/server/forms.ts';
+import { cropAspect } from '#lib/server/crop-aspects.ts';
 import type { Actions, PageServerLoad } from './$types';
 import { photosOf, revealedYear } from '#lib/server/reveal.ts';
 
@@ -64,7 +65,8 @@ export const load: PageServerLoad = ({ params, locals, url }) => {
 async function target(params: { gid: string }, locals: App.Locals, fd: FormData) {
 	const me = locals.user!;
 	requireGroup(params.gid, me);
-	const frame = frameOf(str(fd, 'format', 10));
+	// Display-Format oder Bildfläche des Wandkalenders
+	const frame = cropAspect(str(fd, 'format', 24));
 	if (!frame) return { error: 'Format ungültig.' } as const;
 	const photoId = visiblePhoto(me.id, str(fd, 'photoId', 64));
 	if (!photoId) return { error: 'Bild nicht gefunden.' } as const;

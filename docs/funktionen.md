@@ -56,6 +56,7 @@ Unter **Jahr → Wandkalender** entsteht aus den Monatsbildern ein Kalender-PDF 
 - Feiertage bundesweit oder für ein Bundesland, Kalenderwochen, Wochenenden hervorgehoben
 - Besondere Tage als Freitext („14.02. Unser Jahrestag“), höchstens 30
 - Optional Rückseite mit der Karte und 3 mm Beschnitt mit Schnittmarken für Druckereien
+- Letzter Schritt vor dem PDF: **Bildausschnitte prüfen** – alle Bilder (Deckblatt und Monate) erscheinen als Vorschau im exakten Seitenformat; pro Bild lässt sich der Ausschnitt verschieben/zoomen oder auf „Automatisch“ zurücksetzen. Gespeichert wird pro Person, Bild und Seitenverhältnis – Bilderrahmen-Ausschnitte bleiben unberührt
 - Höchstens 3 Kalender pro Minute und Person, 2 gleichzeitig auf dem Server
 
 ## Reaktionen & Kommentare

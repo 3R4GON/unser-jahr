@@ -203,3 +203,8 @@ select {
 		scroll-behavior: auto !important;
 	}
 }
+
+/* hidden-Attribut gewinnt immer – sonst blenden Klassen mit display:flex/grid es wieder ein */
+[hidden] {
+	display: none !important;
+}

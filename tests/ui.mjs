@@ -697,6 +697,51 @@ try {
 		await p.context().close();
 	});
 
+	console.log('\nWandkalender: Ausschnitte vor dem Druck');
+	await t.test('Kalender: Weiter → alle Bilder als Vorschau, Ausschnitt anpassen, dann PDF herunterladen', async () => {
+		srv.exec('delete from photo_crops');
+		for (const vp of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) {
+			const p = await ctx(admin, vp, { acceptDownloads: true });
+			await go(p, pages.kalender);
+			await p.getByRole('button', { name: 'Weiter: Bildausschnitte prüfen' }).click();
+			await p.waitForSelector('#crops-h');
+			eq(await p.evaluate(() => document.activeElement?.id), 'crops-h', 'Fokus auf Schritt 2');
+			assert(!(await p.locator('#kalender-form').isVisible()), 'Einstellungen noch sichtbar');
+			const tiles = p.locator('button.tile');
+			const n = await tiles.count();
+			assert(n >= 2, `nur ${n} Bilder`);
+			assert(await p.getByText(/^Deckblatt · /).count(), 'Deckblatt fehlt');
+			await axe(p, `Kalender Schritt 2 ${vp.width}px`);
+			const sw = await p.evaluate(() => document.documentElement.scrollWidth);
+			assert(sw <= vp.width + 1, `horizontal scrollbar bei ${vp.width}px: ${sw}`);
+			if (vp.width === 390) {
+				// Monatsbild (nicht Deckblatt) mit der Tastatur anpassen
+				const month = p.locator('button.tile', { hasNotText: 'Deckblatt' }).first();
+				await month.click();
+				await p.waitForSelector('dialog.crop-dialog[open]');
+				await axe(p, 'Kalender-Ausschnitt-Dialog');
+				await p.focus('dialog .crop');
+				await p.keyboard.press('-');
+				await p.keyboard.press('Shift+ArrowRight');
+				await p.getByRole('button', { name: 'Speichern' }).click();
+				await p.waitForFunction(() => !document.querySelector('dialog.crop-dialog')?.open);
+				assert(await month.getByText('Eigener Ausschnitt').isVisible(), `Badge nicht aktualisiert – DB: ${JSON.stringify(srv.q('select aspect_w, aspect_h, photo_id from photo_crops'))}, Kacheln: ${JSON.stringify(await p.locator('button.tile').allInnerTexts())}`);
+				const row = srv.one('select aspect_w, aspect_h from photo_crops');
+				assert(row && row.aspect_w !== row.aspect_h, `kein Kalender-Seitenverhältnis gespeichert: ${JSON.stringify(row)}`);
+				// zurück zu den Einstellungen und wieder weiter: Ausschnitt bleibt
+				await p.getByRole('button', { name: 'Zurück zu den Einstellungen' }).click();
+				assert(await p.locator('#kalender-form').isVisible(), 'Einstellungen nicht wieder sichtbar');
+				await p.getByRole('button', { name: 'Weiter: Bildausschnitte prüfen' }).click();
+				await p.waitForSelector('#crops-h');
+				eq(await p.getByText('Eigener Ausschnitt').count(), 1, 'Ausschnitt nach Zurück/Weiter');
+			}
+			const [dl] = await Promise.all([p.waitForEvent('download', { timeout: 60_000 }), p.getByRole('button', { name: 'Kalender erstellen' }).click()]);
+			assert(dl.suggestedFilename().endsWith('.pdf'), dl.suggestedFilename());
+			assert(p.consoleErrors.length === 0, p.consoleErrors.join('\n'));
+			await p.context().close();
+		}
+	});
+
 	await t.test('keine Konsolenfehler auf allen Seiten', async () => {
 		const p = await ctx(admin);
 		for (const url of Object.values(pages)) await go(p, url);

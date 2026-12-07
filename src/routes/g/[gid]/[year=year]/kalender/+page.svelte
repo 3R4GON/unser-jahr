@@ -4,7 +4,57 @@
 	import Icon from '#lib/Icon.svelte';
 	import { monthName } from '#lib/months.ts';
 	import { STATES, parseSpecialDays } from '#lib/holidays.ts';
+	import CropGrid, { type CropItem } from '#lib/components/CropGrid.svelte';
+	import { tick } from 'svelte';
 	let { data } = $props();
+
+	// Schritt 2: vor dem Druck jeden Bildausschnitt prüfen
+	let step = $state<'settings' | 'crops'>('settings');
+	let slots = $state<CropItem[]>([]);
+	let loading = $state(false);
+	let loadError = $state('');
+	let cropsHeading: HTMLElement | undefined = $state();
+	let settingsHeading: HTMLElement | undefined = $state();
+
+	async function toCrops() {
+		if (parsed.errors.length) return;
+		loading = true;
+		loadError = '';
+		try {
+			const q = new URLSearchParams({ format, bilder, ...(beschnitt ? { beschnitt: 'on' } : {}) });
+			const r = await fetch(`/g/${data.group.id}/${data.year}/kalender/ausschnitte?${q}`);
+			if (!r.ok) throw new Error(r.status === 429 ? 'Bitte kurz warten und erneut versuchen.' : 'Die Bilder konnten nicht geladen werden.');
+			const list: { id: string; month: number; cover: boolean; name: string; aw: number; ah: number; width: number; height: number; crop: CropItem['crop'] }[] = await r.json();
+			slots = list.map((x) => ({
+				key: `${x.cover ? 'deckblatt' : 'monat'}-${x.month}-${x.id}`,
+				id: x.id,
+				heading: x.cover ? `Deckblatt · ${monthName(x.month)}` : monthName(x.month),
+				caption: x.name,
+				width: x.width,
+				height: x.height,
+				aw: x.aw,
+				ah: x.ah,
+				crop: x.crop,
+				v: Date.now()
+			}));
+			step = 'crops';
+			await tick();
+			cropsHeading?.focus();
+		} catch (e) {
+			loadError = e instanceof Error ? e.message : 'Die Bilder konnten nicht geladen werden.';
+		} finally {
+			loading = false;
+		}
+	}
+	async function toSettings() {
+		step = 'settings';
+		await tick();
+		settingsHeading?.focus();
+	}
+	function saved(it: CropItem, crop: CropItem['crop']) {
+		// Ein Ausschnitt gilt für alle Flächen mit gleichem Seitenverhältnis – Vorschau neu laden
+		for (const s of slots) if (s.id === it.id && s.aw === it.aw && s.ah === it.ah) Object.assign(s, { crop, v: Date.now() });
+	}
 
 	const STORE = 'uj-kalender';
 	let fuerChoice = $state<string | null>(null);
@@ -78,8 +128,8 @@
 		</p>
 	</section>
 
-	<form class="card stack" method="POST" action={`/g/${data.group.id}/${data.year}/kalender/pdf`} onsubmit={submit}>
-		<h2>Einstellungen</h2>
+	<form id="kalender-form" class="card stack" method="POST" action={`/g/${data.group.id}/${data.year}/kalender/pdf`} onsubmit={submit} hidden={step !== 'settings'}>
+		<h2 bind:this={settingsHeading} tabindex="-1">1. Einstellungen</h2>
 		<div class="fields">
 			<label class="field">
 				Kalender für
@@ -144,10 +194,29 @@
 			<span>Für die Druckerei: 3 mm Beschnitt und Schnittmarken</span>
 		</label>
 		<div class="row">
-			<button class="btn primary" type="submit" disabled={busy || parsed.errors.length > 0}><Icon name="download" size={18} />Kalender erstellen</button>
-			{#if busy}<span class="small muted" role="status">Wird erstellt – das kann bis zu einer Minute dauern, der Download startet von selbst.</span>{/if}
+			<button class="btn primary" type="button" onclick={toCrops} disabled={loading || parsed.errors.length > 0}>
+				{loading ? 'Bilder werden geladen …' : 'Weiter: Bildausschnitte prüfen'}
+			</button>
+			{#if loadError}<span class="small error" role="alert">{loadError}</span>{/if}
 		</div>
 	</form>
+
+	{#if step === 'crops'}
+		<section class="card stack" aria-labelledby="crops-h">
+			<h2 id="crops-h" bind:this={cropsHeading} tabindex="-1">2. Bildausschnitte prüfen</h2>
+			<p class="muted">So landen die Bilder im Kalender. Tippe ein Bild an, um den Ausschnitt festzulegen – sonst wählt Unser Jahr ihn automatisch.</p>
+			{#if slots.length}
+				<CropGrid groupId={data.group.id} year={data.year} items={slots} hint="Bildfläche im Kalender" onsaved={saved} />
+			{:else}
+				<p class="muted">Für diese Einstellungen gibt es keine Bilder – der Kalender bekommt schlichte Seiten.</p>
+			{/if}
+			<div class="row">
+				<button class="btn" type="button" onclick={toSettings}>Zurück zu den Einstellungen</button>
+				<button class="btn primary" type="submit" form="kalender-form" disabled={busy}><Icon name="download" size={18} />Kalender erstellen</button>
+			</div>
+			{#if busy}<p class="small muted" role="status">Wird erstellt – das kann bis zu einer Minute dauern, der Download startet von selbst.</p>{/if}
+		</section>
+	{/if}
 </div>
 
 <style>

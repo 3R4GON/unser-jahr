@@ -53,7 +53,7 @@ export const POST: RequestHandler = async ({ params, locals, request }) => {
 		const pdf = await renderCalendar(
 			{ sourceYear: year, targetYear, format: format as CalendarFormat, pick: pick as CalendarPick, state: state === 'none' ? '' : state, bleed: get('beschnitt') === 'on', title, special: special.days },
 			months,
-			{ groupName: group.name, accent: me.accent, places: get('karte') === 'on' ? loadYearPlaces(group, year, me) : undefined }
+			{ groupName: group.name, accent: me.accent, userId: me.id, places: get('karte') === 'on' ? loadYearPlaces(group, year, me) : undefined }
 		);
 		const name = calendarFilename(group.name, targetYear);
 		return new Response(new Uint8Array(pdf), {

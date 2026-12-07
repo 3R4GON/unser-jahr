@@ -118,6 +118,7 @@ try {
 		'/g/{gid}/{y}/kalender',
 		'/g/{gid}/{y}/bilderrahmen',
 		'/g/{gid}/{y}/bilderrahmen/vorschau/{pid}',
+		'/g/{gid}/{y}/kalender/ausschnitte',
 		'/g/{gid}/settings',
 		'/api/health',
 		'/api/photos/{pid}/{x}',
@@ -157,7 +158,7 @@ try {
 			.replaceAll('{x}', enc(value()));
 	const query = () => {
 		const q = new URLSearchParams();
-		for (let i = Math.floor(rnd() * 4); i > 0; i--) q.append(pick(['format', 'group', 'scope', 'w', 'h', 'fit', 'bg', 'crop', 'next', 'extras', 'code', 'state', 'x']), value());
+		for (let i = Math.floor(rnd() * 4); i > 0; i--) q.append(pick(['format', 'bilder', 'beschnitt', 'group', 'scope', 'w', 'h', 'fit', 'bg', 'crop', 'next', 'extras', 'code', 'state', 'x']), value());
 		const s = q.toString();
 		return s ? `?${s}` : '';
 	};

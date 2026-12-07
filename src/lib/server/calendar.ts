@@ -8,6 +8,8 @@ import { monthName } from '#lib/months.ts';
 import type { SessionUser } from './auth';
 import type { YearPlaces } from './year-map';
 import { photosOf, revealedYear } from './reveal';
+import { cropForSize } from './crops';
+import { aspectOf, type CropRect } from '#lib/frames.ts';
 
 export const FORMATS = {
 	'a4-hoch': { label: 'A4 hoch', w: 595.28, h: 841.89 },
@@ -31,6 +33,73 @@ export type CalendarOptions = {
 };
 
 type CalPhoto = { id: string; originalPath: string; mime: string; name: string; title: string; takenAt: Date | null };
+
+const BLEED = 8.5; // 3 mm
+
+/** Seitengröße und Skalierung – gemeinsam für Druck und Ausschnitt-Prüfung */
+function geometry(format: CalendarFormat, bleed: boolean) {
+	const fmt = FORMATS[format];
+	const b = bleed ? BLEED : 0;
+	const W = fmt.w + 2 * b;
+	const H = fmt.h + 2 * b;
+	return { fmt, b, W, H, landscape: fmt.w > fmt.h, k: Math.min(fmt.w, fmt.h) / 595.28 };
+}
+type Geo = ReturnType<typeof geometry>;
+
+/** Bildfläche einer Monatsseite (bis in den Beschnitt) */
+const monthArea = (g: Geo) => (g.landscape ? { w: g.W * 0.58, h: g.H } : { w: g.W, h: g.H * 0.56 });
+/** Breite je Bild bei n Bildern nebeneinander */
+const splitWidth = (w: number, n: number, k: number) => (w - (n > 1 ? 5 * k : 0) * (n - 1)) / n;
+
+/** Deckblatt: Collage aus bis zu 6 Monatsbildern */
+function coverGrid(g: Geo, count: number) {
+	const area = { x: 0, y: 0, w: g.landscape ? g.W * 0.6 : g.W, h: g.landscape ? g.H : g.H * 0.62 };
+	const cols = count > 4 ? 3 : count > 1 ? 2 : 1;
+	const rows = Math.max(1, Math.ceil(count / cols));
+	const gap = 5 * g.k;
+	return { area, cols, gap, cw: (area.w - gap * (cols - 1)) / cols, ch: (area.h - gap * (rows - 1)) / rows };
+}
+
+/** Seitenverhältnis einer Bildfläche als Schlüssel (wie im Bilderrahmen, z. B. „2950:4715“) */
+export const slotAspect = (w: number, h: number) => aspectOf(Math.round(w * 10), Math.round(h * 10));
+
+export type CalendarSlot = { photoId: string; month: number; cover: boolean; name: string; title: string; w: number; h: number; aw: number; ah: number };
+
+/** Alle Bildflächen dieses Kalenders in Druckreihenfolge: Deckblatt, dann Januar bis Dezember */
+export function calendarSlots(o: Pick<CalendarOptions, 'format' | 'bleed'>, months: CalPhoto[][]): CalendarSlot[] {
+	const g = geometry(o.format, o.bleed);
+	const slot = (p: CalPhoto, month: number, cover: boolean, w: number, h: number): CalendarSlot => {
+		const [aw, ah] = slotAspect(w, h);
+		return { photoId: p.id, month, cover, name: p.name, title: p.title, w, h, aw, ah };
+	};
+	const covers = coverPhotos(months);
+	const cg = coverGrid(g, covers.length);
+	const out = covers.map(({ p, month }) => slot(p, month, true, cg.cw, cg.ch));
+	const area = monthArea(g);
+	months.forEach((list, i) => list.forEach((p) => out.push(slot(p, i + 1, false, splitWidth(area.w, list.length, g.k), area.h))));
+	return out;
+}
+const coverPhotos = (months: CalPhoto[][]) =>
+	months
+		.map((l, i) => ({ p: l[0], month: i + 1 }))
+		.filter((x) => x.p)
+		.slice(0, 6);
+
+/** Alle Seitenverhältnisse, die im Kalender vorkommen können – nur diese nimmt das Speichern von Ausschnitten an */
+export const CALENDAR_ASPECTS: ReadonlySet<string> = (() => {
+	const keys = new Set<string>();
+	for (const format of Object.keys(FORMATS) as CalendarFormat[])
+		for (const bleed of [false, true]) {
+			const g = geometry(format, bleed);
+			const area = monthArea(g);
+			for (const n of [1, 2]) keys.add(slotAspect(splitWidth(area.w, n, g.k), area.h).join(':'));
+			for (let c = 1; c <= 6; c++) {
+				const cg = coverGrid(g, c);
+				keys.add(slotAspect(cg.cw, cg.ch).join(':'));
+			}
+		}
+	return keys;
+})();
 
 /**
  * Bilder pro Monat des Quelljahres – nur aufgedeckte Monate (eigener Eintrag vorhanden).
@@ -62,8 +131,11 @@ export function loadCalendarPhotos(group: { id: string }, year: number, me: Sess
 	return months;
 }
 
-/** Bild für den Druck: Original (außer HEIC – dann die große Variante), passend zugeschnitten, ohne Metadaten. */
-async function printImage(p: CalPhoto, wPt: number, hPt: number) {
+/**
+ * Bild für den Druck: Original (außer HEIC – dann die große Variante), ohne Metadaten.
+ * Mit eigenem Ausschnitt genau dieser Bereich, sonst automatisch der „interessanteste“.
+ */
+async function printImage(p: CalPhoto, wPt: number, hPt: number, crop: CropRect | null) {
 	const dpi = 200;
 	const w = Math.min(3600, Math.round((wPt / 72) * dpi));
 	const h = Math.min(3600, Math.round((hPt / 72) * dpi));
@@ -71,11 +143,19 @@ async function printImage(p: CalPhoto, wPt: number, hPt: number) {
 	const sources = heic ? [derivedRel(p.id, 'large')] : [p.originalPath, derivedRel(p.id, 'large')];
 	for (const src of sources) {
 		try {
-			return await sharp(absolutePath(src), { limitInputPixels: MAX_PIXELS })
-				.rotate()
-				.resize(w, h, { fit: 'cover', position: sharp.strategy.attention })
-				.jpeg({ quality: 88, chromaSubsampling: '4:4:4' })
-				.toBuffer();
+			const img = sharp(absolutePath(src), { limitInputPixels: MAX_PIXELS }).rotate();
+			if (crop) {
+				// Ausschnitt ist relativ zum aufgerichteten Bild; extract nach rotate arbeitet genau darauf
+				const m = await sharp(absolutePath(src), { limitInputPixels: MAX_PIXELS }).metadata();
+				const swap = (m.orientation ?? 1) >= 5;
+				const iw = (swap ? m.height : m.width) ?? 0;
+				const ih = (swap ? m.width : m.height) ?? 0;
+				const left = Math.min(iw - 1, Math.max(0, Math.round(crop.x * iw)));
+				const top = Math.min(ih - 1, Math.max(0, Math.round(crop.y * ih)));
+				img.extract({ left, top, width: Math.max(1, Math.min(iw - left, Math.round(crop.w * iw))), height: Math.max(1, Math.min(ih - top, Math.round(crop.h * ih))) });
+				img.resize(w, h, { fit: 'fill' });
+			} else img.resize(w, h, { fit: 'cover', position: sharp.strategy.attention });
+			return await img.jpeg({ quality: 88, chromaSubsampling: '4:4:4' }).toBuffer();
 		} catch {
 			/* nächste Quelle */
 		}
@@ -85,19 +165,16 @@ async function printImage(p: CalPhoto, wPt: number, hPt: number) {
 
 const C = { paper: '#FFFDF9', ink: '#26221D', muted: '#5E554C', line: '#D6CEC0', weekend: '#F3EEE5', empty: '#E8E2D6' };
 const WEEKDAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
-const BLEED = 8.5; // 3 mm
 
 export async function renderCalendar(
 	o: CalendarOptions,
 	months: CalPhoto[][],
-	ctx: { groupName: string; accent: string; places?: YearPlaces }
+	ctx: { groupName: string; accent: string; places?: YearPlaces; userId: string }
 ): Promise<Buffer> {
-	const fmt = FORMATS[o.format];
-	const b = o.bleed ? BLEED : 0;
-	const W = fmt.w + 2 * b;
-	const H = fmt.h + 2 * b;
-	const landscape = fmt.w > fmt.h;
-	const k = Math.min(fmt.w, fmt.h) / 595.28; // Skalierung A4 → A3
+	const g = geometry(o.format, o.bleed);
+	const { b, W, H, landscape, k } = g; // k: Skalierung A4 → A3
+	/** eigener Ausschnitt der Person, die den Kalender erstellt, passend zum Seitenverhältnis dieser Fläche */
+	const crop = (p: CalPhoto, w: number, h: number) => cropForSize(ctx.userId, p.id, ...slotAspect(w, h));
 	const accent = /^#[0-9A-Fa-f]{6}$/.test(ctx.accent) ? ctx.accent : '#B4532A';
 	const title = clean(o.title) || `${clean(ctx.groupName)} ${o.targetYear}`;
 
@@ -128,10 +205,10 @@ export async function renderCalendar(
 			return;
 		}
 		const gap = list.length > 1 ? 5 * k : 0;
-		const each = (w - gap * (list.length - 1)) / list.length;
+		const each = splitWidth(w, list.length, k);
 		for (let i = 0; i < list.length; i++) {
 			const px = x + i * (each + gap);
-			const img = await printImage(list[i], each, h);
+			const img = await printImage(list[i], each, h, crop(list[i], each, h));
 			if (img) doc.image(img, px, y, { width: each, height: h });
 			else doc.rect(px, y, each, h).fill(C.empty);
 		}
@@ -208,17 +285,11 @@ export async function renderCalendar(
 	// ---------- Deckblatt ----------
 	page();
 	{
-		const covers = months.flatMap((l) => l.slice(0, 1)).slice(0, 6);
-		const area = { x: 0, y: 0, w: W, h: landscape ? H : H * 0.62 };
-		if (landscape) area.w = W * 0.6;
-		const cols = covers.length > 4 ? 3 : covers.length > 1 ? 2 : 1;
-		const rows = Math.max(1, Math.ceil(covers.length / cols));
-		const gap = 5 * k;
-		const cw = (area.w - gap * (cols - 1)) / cols;
-		const ch = (area.h - gap * (rows - 1)) / rows;
+		const covers = coverPhotos(months).map((c) => c.p);
+		const { area, cols, gap, cw, ch } = coverGrid(g, covers.length);
 		if (!covers.length) doc.rect(area.x, area.y, area.w, area.h).fill(C.empty);
 		for (let i = 0; i < covers.length; i++) {
-			const img = await printImage(covers[i], cw, ch);
+			const img = await printImage(covers[i], cw, ch, crop(covers[i], cw, ch));
 			const cx = area.x + (i % cols) * (cw + gap);
 			const cy = area.y + Math.floor(i / cols) * (ch + gap);
 			if (img) doc.image(img, cx, cy, { width: cw, height: ch });
@@ -239,8 +310,9 @@ export async function renderCalendar(
 	for (let m = 1; m <= 12; m++) {
 		page();
 		const list = months[m - 1];
+		const area = monthArea(g);
 		if (landscape) {
-			const pw = W * 0.58;
+			const pw = area.w;
 			await photoArea(list, 0, 0, pw, H, m);
 			const rx = pw + 26 * k;
 			const rw = W - pw - 26 * k - M;
@@ -253,7 +325,7 @@ export async function renderCalendar(
 			grid(m, rx, gy, rw, H - gy - M - capH, hol);
 			captions(list, rx, H - M - 30 * k, rw, m);
 		} else {
-			const ph = H * 0.56;
+			const ph = area.h;
 			await photoArea(list, 0, 0, W, ph, m);
 			captions(list, M, ph + 8 * k, W - 2 * M, m);
 			const ty = ph + (list.length ? 44 : 14) * k;
