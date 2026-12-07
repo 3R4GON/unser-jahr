@@ -10,8 +10,10 @@ repo="${2:-unser-jahr}"
 cd "$(dirname "$0")/.."
 lower=$(echo "$owner" | tr '[:upper:]' '[:lower:]')   # ghcr.io erlaubt nur Kleinbuchstaben
 
-# manifest.json: Links und Codeowner (Reihenfolge der Schlüssel bleibt erhalten)
-node -e '
+# manifest.json: Links und Codeowner (Reihenfolge der Schlüssel bleibt erhalten).
+# Ohne Node.js: die drei Felder von Hand setzen (siehe README) – der Rest unten klappt trotzdem.
+command -v node >/dev/null || echo "Hinweis: Node.js fehlt – manifest.json bitte von Hand anpassen." >&2
+command -v node >/dev/null && node -e '
 const fs = require("fs"), f = "custom_components/unser_jahr/manifest.json";
 const m = JSON.parse(fs.readFileSync(f, "utf8"));
 m.documentation = `https://github.com/${process.argv[1]}/${process.argv[2]}`;
@@ -20,10 +22,13 @@ m.codeowners = [`@${process.argv[1]}`];
 fs.writeFileSync(f, JSON.stringify(m, null, 2) + "\n");
 ' "$owner" "$repo"
 
-# Image-Name in docker-compose.yml und den Anleitungen
-for f in docker-compose.yml README.md homeassistant/README.md; do
+# Image-Name, Links und Badges in docker-compose.yml, README und docs/ (lässt sich gefahrlos wiederholen)
+for f in docker-compose.yml README.md docs/*.md; do
   sed -i.bak -e "s#ghcr.io/dein-name/unser-jahr#ghcr.io/${lower}/${repo}#g" \
-             -e "s#github.com/DEIN-NAME/unser-jahr#github.com/${owner}/${repo}#g" "$f" && rm -f "$f.bak"
+             -e "s#DEIN-NAME/unser-jahr#${owner}/${repo}#g" \
+             -e "s#owner=DEIN-NAME&repository=unser-jahr#owner=${owner}\&repository=${repo}#g" "$f" && rm -f "$f.bak"
 done
+# Lizenz: Copyright-Inhaber
+sed -i.bak "s#^Copyright (c) \([0-9]*\) .*#Copyright (c) \1 ${owner}#" LICENSE && rm -f LICENSE.bak
 echo "Eingetragen: github.com/${owner}/${repo} · Image ghcr.io/${lower}/${repo}"
-grep -rn "DEIN-NAME\|dein-name" custom_components docker-compose.yml README.md homeassistant/README.md || echo "Keine Platzhalter mehr übrig."
+grep -rn "DEIN-NAME\|dein-name" custom_components docker-compose.yml README.md docs || echo "Keine Platzhalter mehr übrig."

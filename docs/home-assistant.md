@@ -23,7 +23,7 @@ Es gilt dieselbe Regel wie in der App: Du siehst nur Bilder aus Monaten, für di
 
 Die Integration liegt in [`custom_components/unser_jahr`](../custom_components/unser_jahr) im Wurzelordner des Repos – so findet der Marketplace (früher HACS) sie direkt im GitHub-Repo. Das Repo muss **öffentlich** sein.
 
-**Marketplace (HA 2026.11+):** Einstellungen → Marketplace → **Aus Link hinzufügen** → `https://github.com/DEIN-NAME/unser-jahr` (Typ Integration) → Installieren → Neustart über **Einstellungen → System → Reparaturen**. Updates erscheinen danach unter Einstellungen → Updates, sobald es ein neues GitHub-Release gibt.
+**Marketplace (HA 2026.11+):** Einstellungen → Marketplace → **Aus Link hinzufügen** → `https://github.com/3R4GON/unser-jahr` (Typ Integration) → Installieren → Neustart über **Einstellungen → System → Reparaturen**. Updates erscheinen danach unter Einstellungen → Updates, sobald es ein neues GitHub-Release gibt.
 
 **HACS (bis HA 2026.10):** HACS → ⋮ → Benutzerdefinierte Repositories → dieselbe Adresse, Typ „Integration“ → installieren → neu starten.
 
@@ -130,13 +130,35 @@ Zweite Runde (Version 1.3) nach Issues von Foto-/Kamera-Integrationen und den Re
 - **Datenschutz:** Titel, Namen, Gruppen und Links per `_unrecorded_attributes` aus dem Recorder ausgeschlossen.
 - `quality_scale.yaml` mit Selbsteinschätzung bis Platin, `mypy --strict` ohne Fehler; HA 2026.9+ nutzt Probatio statt voluptuous – der Import `voluptuous` funktioniert weiter.
 
+## API (für eigene Automationen)
+
+Grundlage ist eine Lese-API mit Token (**Konto → Home Assistant**, Header `Authorization: Bearer uj_…`):
+
+| Endpunkt | Inhalt |
+| --- | --- |
+| `GET /api/ha/status?group=` | Monatsstatus: Tage übrig, eigenes Bild fehlt, andere hochgeladen, komplett, Jahresstand, Frage, Mitglieder |
+| `GET /api/ha/photos?scope=year\|month\|year_ago\|all&group=&extras=1` | Liste der aufgedeckten Bilder (ID, Monat, Person, Titel, Stand des eigenen Ausschnitts) |
+| `GET /api/ha/photo/<id>?w=480&h=480&fit=cover\|contain&bg=000000&crop=auto` | Bild als Baseline-JPEG (32–1280 px), ohne Metadaten; bei `cover` mit dem eigenen Ausschnitt (s. u.), `crop=auto` ignoriert ihn |
+
+- Aufdecken-Regel wie in der App; verdeckte, fremde und unbekannte Bilder antworten gleich (404).
+- Tokens werden nur gehasht gespeichert, max. 5 pro Person, jederzeit widerrufbar; kein Zugriff per Sitzungscookie. Ungültige Tokens: 20 Versuche in 15 Minuten pro IP. Bilder: 1200 pro 10 Minuten und Person, höchstens 3 Umrechnungen gleichzeitig.
+- **Ohne Integration:** [`homeassistant/unser_jahr.yaml`](../homeassistant/unser_jahr.yaml) als Paket mit REST-Sensoren und zwei Beispiel-Automationen (nur Sensoren, keine Bilder).
+
+### Bilderrahmen: Ausschnitt selbst festlegen
+
+Damit auf dem Display nicht die falschen Enden abgeschnitten werden: **Jahr → Bilderrahmen**. Dort Display-Format wählen (4″ Guition 480 × 480, 800 × 480, 1024 × 600, 1280 × 800), ein Bild antippen und den Rahmen verschieben bzw. an den Ecken größer/kleiner ziehen (Tastatur: Pfeile, `+`/`−`, mit Umschalt in großen Schritten). Die Vorschau zeigt genau das, was später auf dem Display erscheint.
+
+- Gilt **pro Person und Format**: Home Assistant nutzt den Ausschnitt der Person, der das Token gehört, sobald Größe (±1,5 %) und Anpassung **Zuschneiden** passen. Bei **Einpassen** wird nie zugeschnitten.
+- Ohne eigenen Ausschnitt wählt Unser Jahr automatisch den interessantesten Bereich. „Automatisch verwenden“ setzt zurück.
+- Nur aufgedeckte Bilder; Ausschnitte verschwinden mit dem Bild bzw. dem Konto.
+
 ## Entwicklung & Tests
 
 ```bash
-pip install -r requirements_test.txt
-cd .. && npm run build && cd homeassistant   # Integration selbst liegt in ../custom_components
+pip install -r homeassistant/requirements_test.txt
+npm run build && cd homeassistant   # Tests liegen in homeassistant/tests, die Integration in custom_components/
 python -m pytest -q --cov=custom_components.unser_jahr   # startet dafür einen echten Unser-Jahr-Server (Node)
-ruff check ..   # Regeln in ../ruff.toml
+ruff check ..   # Regeln in ruff.toml im Repo-Wurzelordner
 mypy --strict --ignore-missing-imports --follow-imports=silent ../custom_components/unser_jahr
 ```
 
