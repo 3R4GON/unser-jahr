@@ -125,6 +125,7 @@ try {
 		'/g/{gid}/{y}/bilderrahmen',
 		'/g/{gid}/{y}/bilderrahmen/vorschau/{pid}',
 		'/g/{gid}/{y}/kalender/ausschnitte',
+		'/g/{gid}/{y}/lieblingsbild',
 		'/g/{gid}/settings',
 		'/api/health',
 		'/api/photos/{pid}/{x}',
@@ -154,7 +155,8 @@ try {
 			['name', 'uses', 'userId', 'role', 'trashId', 'token', 'prompts', 'confirmName']
 		],
 		'/g/{gid}/{y}/{m}': [['react', 'comment', 'uncomment', 'remove', 'upload'], ['entryId', 'type', 'text', 'reason', 'title', 'note', 'immichMain', 'immichExtras']],
-		'/g/{gid}/{y}/bilderrahmen': [['save', 'reset'], ['photoId', 'format', 'x', 'y', 'w', 'h']]
+		'/g/{gid}/{y}/bilderrahmen': [['save', 'reset'], ['photoId', 'format', 'x', 'y', 'w', 'h']],
+		'/g/{gid}/{y}/lieblingsbild': ['pick', ['photoId']]
 	};
 	const ENDPOINTS_POST = ['/g/{gid}/{y}/kalender/pdf', '/api/push'];
 

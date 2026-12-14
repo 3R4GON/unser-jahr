@@ -41,3 +41,6 @@ export type ReactionKey = (typeof REACTIONS)[number]['key'];
 export const isReactionKey = (k: string): k is ReactionKey => REACTIONS.some((r) => r.key === k);
 
 export const COMMENT_MAX = 280;
+
+/** „Sams Wahl“, aber „Chris’ Wahl“ (Namen auf s, ß, x, z) */
+export const possessive = (name: string) => (/[sßxz]$/i.test(name) ? `${name}’` : `${name}s`);

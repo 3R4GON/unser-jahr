@@ -273,3 +273,22 @@ export const immichKeys = sqliteTable('immich_keys', {
 	keyEnc: text('key_enc').notNull(),
 	createdAt: ts('created_at').notNull()
 });
+
+/** Lieblingsbild des Jahres: pro Person, Gruppe und Jahr ein Foto (ab dem 30.12. wählbar) */
+export const favorites = sqliteTable(
+	'favorites',
+	{
+		groupId: text('group_id')
+			.notNull()
+			.references(() => groups.id, { onDelete: 'cascade' }),
+		userId: text('user_id')
+			.notNull()
+			.references(() => users.id, { onDelete: 'cascade' }),
+		year: integer('year').notNull(),
+		photoId: text('photo_id')
+			.notNull()
+			.references(() => photos.id, { onDelete: 'cascade' }),
+		updatedAt: ts('updated_at').notNull()
+	},
+	(t) => [primaryKey({ columns: [t.groupId, t.userId, t.year] })]
+);

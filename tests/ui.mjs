@@ -745,6 +745,32 @@ try {
 		}
 	});
 
+	await t.test('Lieblingsbild: Karte im Vorjahr, Bild antippen, Wahl erscheint, Story-Folie', async () => {
+		for (const [i, vp] of [{ width: 390, height: 844 }, { width: 1280, height: 900 }].entries()) {
+			await admin.post('/groups?/create', { name: `Liebling ${i}` });
+			const g = srv.one('select id from groups where name=?', `Liebling ${i}`).id;
+			await admin.action(`/g/${g}/${Y - 1}/2?/upload`, form(jpg, 'image/jpeg', 'a.jpg', [jpg2], 'Winterwald'));
+			const p = await ctx(admin, vp);
+			await go(p, `/g/${g}/${Y - 1}`);
+			await p.getByRole('link', { name: new RegExp(`Lieblingsbild ${Y - 1}`) }).click();
+			await p.waitForURL(`**/g/${g}/${Y - 1}/lieblingsbild`);
+			await p.getByRole('heading', { name: `Lieblingsbild ${Y - 1}` }).waitFor();
+			await axe(p, `Lieblingsbild ${vp.width}px`);
+			await p.getByRole('button', { name: /Extrabild aus dem Februar von Du/ }).click();
+			await p.getByRole('heading', { name: 'Eure Lieblingsbilder' }).waitFor();
+			await p.getByText('Deine Wahl').first().waitFor();
+			eq(await p.getByRole('button', { pressed: true }).count(), 1, 'genau eine Auswahl markiert');
+			await axe(p, `Lieblingsbild gewählt ${vp.width}px`);
+			// Story: Lieblingsbild-Folie vor dem Ende
+			await go(p, `/g/${g}/${Y - 1}/rueckblick`);
+			for (let k = 0; k < 6 && !(await p.getByRole('heading', { name: 'Dein Lieblingsbild' }).count()); k++)
+				await p.getByRole('button', { name: 'Weiter' }).click();
+			await p.getByRole('heading', { name: 'Dein Lieblingsbild' }).waitFor();
+			assert(p.consoleErrors.length === 0, p.consoleErrors.join('\n'));
+			await p.context().close();
+		}
+	});
+
 	await t.test('Immich: Vorauswahl des Monats, „Alle Bilder“ für kopierte Fotos, Extras, Neustart, Hochladen', async () => {
 		immich.assets.delete(immich.ids.notImage); // ohne Vorschaubild – erzeugt absichtlich einen 502 (Pentest)
 		for (const [i, vp] of [{ width: 390, height: 844 }, { width: 1280, height: 900 }].entries()) {

@@ -5,6 +5,7 @@ import { isFuture } from './time';
 import { REACTIONS } from '#lib/months.ts';
 import type { SessionUser } from './auth';
 import { photosOf, revealedYear } from './reveal';
+import { favoritesOf } from './favorites';
 
 /**
  * Daten für Rückblick-Story und PDF eines Jahres.
@@ -62,6 +63,10 @@ export function loadYearReview(group: { id: string; name: string }, year: number
 		members: members.map((m) => ({ id: m.id, name: m.name })),
 		months,
 		hiddenMonths,
+		// Lieblingsbilder: nur wenn ich selbst gewählt habe, nur Bilder, die ich sehen darf
+		favorites: favoritesOf(group.id, year, me.id).picks.flatMap((p) =>
+			p.photo ? [{ name: p.name, isMe: p.isMe, photoId: p.photo.id, month: p.month, title: p.photo.title, ownerName: p.ownerName }] : []
+		),
 		stats: {
 			months: months.length,
 			photos: months.reduce((n, m) => n + m.people.reduce((k, p) => k + (p.main ? 1 : 0) + p.extras.length, 0), 0),

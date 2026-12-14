@@ -93,6 +93,31 @@
 		</a>
 	{/if}
 
+	{#if data.favorites}
+		{@const f = data.favorites}
+		<a class="card banner fav" href={`/g/${data.group.id}/${data.year}/lieblingsbild`}>
+			<span class="dot" aria-hidden="true"><Icon name="heart" size={18} /></span>
+			<span class="banner-text">
+				<strong>Lieblingsbild {data.year}</strong>
+				<span class="muted">
+					{#if !f.mine}
+						{f.chosen.length ? `${f.chosen.join(', ')} ${f.chosen.length === 1 ? 'hat' : 'haben'} schon gewählt – jetzt du!` : 'Welches Bild war dein schönstes des Jahres?'}
+					{:else if f.waitingFor.length}
+						Deine Wahl steht. {f.waitingFor.join(', ')} {f.waitingFor.length === 1 ? 'wählt' : 'wählen'} noch.
+					{:else}
+						Alle haben gewählt – schaut sie euch an.
+					{/if}
+				</span>
+			</span>
+			{#if f.photos.length}
+				<span class="fav-thumbs" aria-hidden="true">
+					{#each f.photos.slice(0, 4) as id (id)}<img src={`/api/photos/${id}/thumb`} alt="" />{/each}
+				</span>
+			{/if}
+			<Icon name="right" size={18} />
+		</a>
+	{/if}
+
 	{#if data.yearAgo}
 		<YearAgo groupId={data.group.id} ago={data.yearAgo} />
 	{/if}
@@ -328,5 +353,16 @@
 		h1 {
 			font-size: 56px;
 		}
+	}
+	.fav-thumbs {
+		display: flex;
+	}
+	.fav-thumbs img {
+		width: 40px;
+		height: 40px;
+		object-fit: cover;
+		border: 2px solid var(--paper, #fff);
+		border-radius: 6px;
+		margin-left: -10px;
 	}
 </style>

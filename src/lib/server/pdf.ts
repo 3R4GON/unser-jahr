@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 import PDFDocument from 'pdfkit';
 import sharp from 'sharp';
 import { absolutePath, derivedRel } from './photos';
-import { monthName } from '#lib/months.ts';
+import { monthName, possessive } from '#lib/months.ts';
 import type { YearReview } from './review';
 import type { YearPlaces } from './year-map';
 import { drawPlacesLegend, drawPlacesMap } from './pdf-map';
@@ -131,6 +131,26 @@ export async function renderYearPdf(r: YearReview, places?: YearPlaces): Promise
 			{ width: A4.w - 2 * M, align: 'center', lineBreak: false }
 		);
 		doc.page.margins.bottom = M;
+	}
+
+	// ---------- Lieblingsbilder ----------
+	if (r.favorites.length) {
+		newPage();
+		doc.font('hand').fontSize(34).fillColor(C.ink).text(r.favorites.length === 1 ? 'Mein Lieblingsbild' : 'Unsere Lieblingsbilder', M, 70, { width: A4.w - 2 * M, align: 'center' });
+		const n = Math.min(r.favorites.length, 4);
+		const fw = n === 1 ? 320 : 230;
+		const fcols = Math.min(2, n);
+		const fx = (A4.w - (fcols * fw + (fcols - 1) * 30)) / 2;
+		for (let i = 0; i < n; i++) {
+			const f = r.favorites[i];
+			const x = fx + (i % fcols) * (fw + 30);
+			const y = 140 + Math.floor(i / fcols) * (fw + 70);
+			doc.save();
+			doc.rotate([-2, 1.5, 1, -1.5][i], { origin: [x + fw / 2, y + fw / 2] });
+			const who = f.isMe ? 'Meine Wahl' : `${possessive(f.name)} Wahl`;
+			await polaroid(x, y, fw, fw - 20, f.photoId, who, `${monthName(f.month)}${f.title ? ` · ${f.title}` : ''}`);
+			doc.restore();
+		}
 	}
 
 	// ---------- Karte des Jahres ----------

@@ -59,6 +59,15 @@ Unter **Jahr → Wandkalender** entsteht aus den Monatsbildern ein Kalender-PDF 
 - Letzter Schritt vor dem PDF: **Bildausschnitte prüfen** – alle Bilder (Deckblatt und Monate) erscheinen als Vorschau im exakten Seitenformat; pro Bild lässt sich der Ausschnitt verschieben/zoomen oder auf „Automatisch“ zurücksetzen. Gespeichert wird pro Person, Bild und Seitenverhältnis – Bilderrahmen-Ausschnitte bleiben unberührt
 - Höchstens 3 Kalender pro Minute und Person, 2 gleichzeitig auf dem Server
 
+## Lieblingsbild des Jahres
+
+Ab dem **30. Dezember** erscheint auf der Jahresseite die Karte **Lieblingsbild {Jahr}** (danach bleibt sie, auch für vergangene Jahre).
+
+- Jede Person wählt ein Bild aus allem, was sie in dem Jahr sehen darf – eigene Bilder und aufgedeckte Monate der anderen, auch Extras. Die Wahl lässt sich jederzeit ändern.
+- Was die anderen gewählt haben, siehst du erst nach deiner eigenen Wahl. Vorher steht nur, *wer* schon gewählt hat.
+- Die Aufdecken-Regel gilt weiter: Wählt jemand ein Bild aus einem Monat, für den du selbst nichts hochgeladen hast, siehst du nur den Monat („lade dein August-Bild hoch, um es zu sehen“).
+- Die Lieblingsbilder erscheinen als eigene Folie in der **Rückblick-Story** (vor dem Ende) und als Seite „Unsere Lieblingsbilder“ im **Jahres-PDF** – jeweils nur, wenn du selbst gewählt hast.
+
 ## Bilder aus Immich
 
 Mit `IMMICH_URL` (siehe [Betrieb](betrieb.md#konfiguration)) lassen sich Bilder direkt aus der eigenen Immich-Bibliothek übernehmen.

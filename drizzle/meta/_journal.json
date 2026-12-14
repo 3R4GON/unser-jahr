@@ -43,6 +43,13 @@
       "when": 1796656261262,
       "tag": "0005_immich_keys",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1797256869238,
+      "tag": "0006_favorites",
+      "breakpoints": true
     }
   ]
 }

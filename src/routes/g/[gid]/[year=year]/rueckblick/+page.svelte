@@ -2,19 +2,20 @@
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import Icon from '#lib/Icon.svelte';
-	import { monthName } from '#lib/months.ts';
+	import { monthName, possessive } from '#lib/months.ts';
 
 	let { data } = $props();
 	const r = $derived(data.review);
 
-	type Slide = { kind: 'intro' } | { kind: 'month'; index: number } | { kind: 'outro' };
+	type Slide = { kind: 'intro' } | { kind: 'month'; index: number } | { kind: 'favorites' } | { kind: 'outro' };
 	const slides = $derived<Slide[]>([
 		{ kind: 'intro' },
 		...r.months.map((_, index) => ({ kind: 'month' as const, index })),
+		...(r.favorites.length ? [{ kind: 'favorites' as const }] : []),
 		{ kind: 'outro' }
 	]);
 
-	const DURATION = { intro: 4000, month: 7000, outro: 0 };
+	const DURATION = { intro: 4000, month: 7000, favorites: 8000, outro: 0 };
 	let current = $state(0);
 	let playing = $state(true);
 	let held = $state(false);
@@ -28,6 +29,7 @@
 	function labelFor(s: Slide) {
 		if (s.kind === 'intro') return `Unser Jahr ${r.year}`;
 		if (s.kind === 'outro') return 'Ende des Rückblicks';
+		if (s.kind === 'favorites') return 'Eure Lieblingsbilder';
 		return `${monthName(r.months[s.index].month)}, ${s.index + 1} von ${r.months.length}`;
 	}
 
@@ -45,6 +47,7 @@
 
 	function preload(i: number) {
 		const s = slides[i];
+		if (s?.kind === 'favorites') for (const f of r.favorites) new Image().src = `/api/photos/${f.photoId}/large`;
 		if (s?.kind !== 'month') return;
 		for (const p of r.months[s.index].people) if (p.main) new Image().src = `/api/photos/${p.main.id}/large`;
 	}
@@ -168,6 +171,19 @@
 							{/if}
 						{/each}
 						{#if m.missing.length}<p class="missing">Ohne Bild: {m.missing.join(', ')}</p>{/if}
+					</div>
+				{:else if slide.kind === 'favorites'}
+					<h2 class="hand month">{r.favorites.length === 1 ? 'Dein Lieblingsbild' : 'Eure Lieblingsbilder'}</h2>
+					<div class="photos n{Math.min(r.favorites.length, 4)}">
+						{#each r.favorites as f, i (f.name)}
+							<figure class="polaroid" style:--tilt={`${tilt(i)}deg`}>
+								<img src={`/api/photos/${f.photoId}/large`} alt={f.title || `Lieblingsbild von ${f.name}`} draggable="false" />
+								<figcaption>
+									<span class="hand cap">{f.isMe ? 'Deine Wahl' : `${possessive(f.name)} Wahl`}</span>
+									<span class="who">{monthName(f.month)}{f.title ? ` · ${f.title}` : ''}</span>
+								</figcaption>
+							</figure>
+						{/each}
 					</div>
 				{:else}
 					<div class="center">

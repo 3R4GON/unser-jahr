@@ -3,6 +3,7 @@ import { db, schema } from '#lib/server/db/index.ts';
 import { groupMembers, requireGroup } from '#lib/server/access.ts';
 import { yearAgo } from '#lib/server/month.ts';
 import { currentPeriod, isFuture } from '#lib/server/time.ts';
+import { favoritesOf } from '#lib/server/favorites.ts';
 import type { PageServerLoad } from './$types';
 
 export type Tile = {
@@ -55,5 +56,10 @@ export const load: PageServerLoad = ({ params, locals }) => {
 	const backlog = tiles.filter((t) => t.state === 'empty' || t.state === 'waiting').length;
 
 	const ago = now.year === year ? yearAgo(group.id, year, now.month, me.id) : null;
-	return { year, group, members, tiles, current: open, backlog, yearAgo: ago };
+	// Lieblingsbild: Karte erst ab dem 30.12. des Jahres
+	const fav = favoritesOf(group.id, year, me.id);
+	const favorites = fav.open
+		? { mine: !!fav.minePhotoId, chosen: fav.chosen, waitingFor: fav.waitingFor, photos: fav.picks.flatMap((p) => (p.photo ? [p.photo.id] : [])) }
+		: null;
+	return { year, group, members, tiles, current: open, backlog, yearAgo: ago, favorites };
 };
