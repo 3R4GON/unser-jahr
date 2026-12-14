@@ -6,7 +6,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends python3 make g+
 COPY package.json package-lock.json ./
 RUN npm ci
 COPY . .
-RUN npm run build && npm prune --omit=dev
+# Für „Konto → Über Unser Jahr“ (setzt release.yml; lokal leer)
+ARG GIT_SHA=
+ARG REPO_URL=
+RUN GIT_SHA=$GIT_SHA REPO_URL=$REPO_URL npm run build && npm prune --omit=dev
 
 # ---------- Runtime ----------
 FROM node:22-bookworm-slim

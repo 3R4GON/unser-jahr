@@ -18,6 +18,7 @@ import { ACCENTS } from '#lib/months.ts';
 import { recordAttempt, tooManyAttempts } from '#lib/server/ratelimit.ts';
 import { MAX_TOKENS, createToken, deleteToken, listTokens } from '#lib/server/api-tokens.ts';
 import { ImmichError, hasKey, immichBase, looksLikeKey, removeKey, saveKey, verifyKey } from '#lib/server/immich.ts';
+import { APP } from '#lib/server/version.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = ({ locals, url }) => {
@@ -54,6 +55,8 @@ export const load: PageServerLoad = ({ locals, url }) => {
 		smtpEnabled: Boolean(config.smtp.host),
 		vapidPublicKey: vapidKeys().publicKey,
 		reminder: { daysBefore: config.reminders.daysBefore, hour: config.reminders.hour },
+		// Version nur für Angemeldete (nicht im öffentlichen JS-Bundle)
+		about: APP,
 		immich: immichBase ? { url: immichBase, connected: hasKey(locals.user!.id) } : null
 	};
 };

@@ -314,6 +314,22 @@
 		{/if}
 	</section>
 
+	<section class="card stack" aria-labelledby="about-h">
+		<h2 id="about-h">Über Unser Jahr</h2>
+		<dl class="about">
+			<dt>Version</dt>
+			<dd><strong>{data.about.version}</strong></dd>
+			{#if data.about.commit}<dt>Build</dt><dd><code>{data.about.commit}</code> vom {new Date(data.about.built).toLocaleDateString('de-DE')}</dd>{/if}
+		</dl>
+		<p class="muted small">App und Home-Assistant-Integration haben immer dieselbe Versionsnummer.</p>
+		{#if data.about.repo}
+			<p class="row-links">
+				<a href={`${data.about.repo}/releases/tag/v${data.about.version}`} target="_blank" rel="noopener noreferrer">Was ist neu in {data.about.version}?</a>
+				<a href={`${data.about.repo}/releases`} target="_blank" rel="noopener noreferrer">Alle Versionen</a>
+			</p>
+		{/if}
+	</section>
+
 	<section class="card stack" aria-labelledby="delete-h">
 		<h2 id="delete-h">Account löschen</h2>
 		<p class="muted">
@@ -539,5 +555,23 @@
 		width: 22px;
 		height: 22px;
 		border-radius: 50%;
+	}
+	.about {
+		display: grid;
+		grid-template-columns: max-content 1fr;
+		gap: 4px 16px;
+		margin: 0;
+	}
+	.about dt {
+		color: var(--muted);
+	}
+	.about dd {
+		margin: 0;
+	}
+	.row-links {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px 20px;
+		margin: 0;
 	}
 </style>

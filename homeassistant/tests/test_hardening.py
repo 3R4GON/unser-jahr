@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+import json
+from pathlib import Path
 from typing import Any
 from unittest.mock import patch
 
@@ -30,6 +32,7 @@ from custom_components.unser_jahr.const import CONF_GROUP, CONF_TOKEN, CONF_URL,
 from .test_init import _entity, _setup
 
 TOKEN = "uj_testtesttesttesttesttesttesttest"  # noqa: S105
+APP_VERSION = json.loads((Path(__file__).resolve().parents[2] / "package.json").read_text())["version"]
 
 STATUS = {
     "user_id": "u1",
@@ -271,3 +274,53 @@ async def test_private_attributes_not_recorded(hass: HomeAssistant, uj_server: d
     sensor = hass.data["sensor"].get_entity(_entity(hass, entry, "sensor", "days_left"))
     assert {"group", "url", "missing_groups"} <= sensor._unrecorded_attributes
     assert "title" in hass.states.get(cam.entity_id).attributes, "Attribute bleiben für Karten/Automationen sichtbar"
+
+
+def _device(hass: HomeAssistant, entry: MockConfigEntry) -> Any:
+    from homeassistant.helpers import device_registry as dr  # noqa: PLC0415
+
+    (device,) = dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)
+    return device
+
+
+async def test_device_shows_app_version_and_warns_on_mismatch(hass: HomeAssistant, uj_server: dict[str, Any]) -> None:
+    app_version = APP_VERSION
+    entry = await _setup(hass, uj_server)
+    coordinator = entry.runtime_data
+    assert _device(hass, entry).sw_version == app_version
+    issue_id = f"version_mismatch_{entry.entry_id}"
+    # gleiche Version (ein Release) → kein Hinweis
+    assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is None
+
+    # App aktualisiert, Integration noch nicht → Hinweis; Gerät zeigt sofort die neue App-Version
+    real = coordinator.api.status
+
+    async def newer(group: str | None) -> dict[str, Any]:
+        return {**(await real(group)), "version": "9.9.9"}
+
+    with patch.object(coordinator.api, "status", side_effect=newer):
+        await coordinator.async_refresh()
+    issue = ir.async_get(hass).async_get_issue(DOMAIN, issue_id)
+    assert issue is not None
+    assert issue.translation_key == "version_mismatch"
+    assert issue.translation_placeholders == {"title": entry.title, "app": "9.9.9", "integration": app_version}
+    assert _device(hass, entry).sw_version == "9.9.9"
+
+    # ältere App ohne Versionsangabe oder Unsinn → kein Absturz, Hinweis bleibt unverändert
+    async def without(group: str | None) -> dict[str, Any]:
+        status = await real(group)
+        status.pop("version", None)
+        return status
+
+    async def garbage(group: str | None) -> dict[str, Any]:
+        return {**(await real(group)), "version": ["x"] * 3}
+
+    for fake in (without, garbage):
+        with patch.object(coordinator.api, "status", side_effect=fake):
+            await coordinator.async_refresh()
+        assert coordinator.last_update_success
+
+    # beide wieder gleich → Hinweis weg
+    await coordinator.async_refresh()
+    assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is None
+    assert _device(hass, entry).sw_version == app_version

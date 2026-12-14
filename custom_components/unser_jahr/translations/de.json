@@ -157,6 +157,10 @@
     "insecure_connection": {
       "title": "Unser Jahr: Token ungeschützt übertragen",
       "description": "Der Eintrag „{title}“ verbindet sich mit einer öffentlichen Adresse ohne HTTPS oder ohne Zertifikatsprüfung. Jeder auf dem Weg könnte Token und Bilder mitlesen. Nutze HTTPS mit gültigem Zertifikat (Neu konfigurieren) oder eine lokale Adresse."
+    },
+    "version_mismatch": {
+      "title": "Unser Jahr: App und Integration haben verschiedene Versionen",
+      "description": "„{title}“ läuft mit Unser Jahr {app}, die Home-Assistant-Integration hat aber Version {integration}. Aktualisiere die ältere, damit beide gleich sind: die App mit `docker compose pull && docker compose up -d`, die Integration unter Einstellungen → Updates."
     }
   }
 }

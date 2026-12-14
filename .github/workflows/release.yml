@@ -64,6 +64,9 @@ jobs:
           # Raspberry Pi o. Ä.: ",linux/arm64" ergänzen (Build dauert dann deutlich länger)
           platforms: linux/amd64
           tags: ${{ steps.meta.outputs.tags }}
+          build-args: |
+            GIT_SHA=${{ github.sha }}
+            REPO_URL=https://github.com/${{ github.repository }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max

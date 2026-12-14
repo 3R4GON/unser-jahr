@@ -1,3 +1,4 @@
+import { APP } from '#lib/server/version.ts';
 import crypto from 'node:crypto';
 import { and, asc, eq, inArray } from 'drizzle-orm';
 import { db, schema } from './db';
@@ -113,6 +114,7 @@ export function haStatus(user: { id: string; name: string }, groupParam: string 
 	if (groupParam && !selected) return null;
 
 	return {
+		version: APP.version,
 		user: user.name,
 		user_id: user.id,
 		year,

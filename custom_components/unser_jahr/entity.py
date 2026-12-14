@@ -24,4 +24,5 @@ class UnserJahrEntity(CoordinatorEntity[UnserJahrCoordinator]):
             manufacturer="Unser Jahr",
             entry_type=DeviceEntryType.SERVICE,
             configuration_url=entry.data[CONF_URL],
+            sw_version=coordinator.data["status"].get("version"),
         )

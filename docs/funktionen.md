@@ -107,6 +107,7 @@ Unter **Gruppe → Einstellungen**:
 
 ## Passwort vergessen & Account löschen
 
+- **Version:** steht unter **Konto → Über Unser Jahr** (mit Build und Link „Was ist neu?“). In Home Assistant zeigt das Gerät „Unser Jahr …“ die App-Version; laufen App und Integration auseinander, erscheint ein Hinweis unter **Einstellungen → System → Reparaturen**.
 - **Passwort ändern / andere Geräte:** Nach einem Passwortwechsel sind alle anderen Geräte abgemeldet. Unter **Konto → Andere Geräte** geht das auch ohne Passwortwechsel (z. B. bei verlorenem Handy). Home-Assistant-Tokens bleiben davon unberührt.
 - **Mit `SMTP_HOST`:** „Passwort vergessen?“ auf der Login-Seite schickt einen Link, der 1 Stunde und nur einmal gilt. Die Antwort ist für bekannte und unbekannte Adressen gleich.
 - **Ohne SMTP:** Der Instanz-Admin erzeugt unter **Gruppe → Einstellungen** bei einem Mitglied einen Link (24 Stunden gültig) und gibt ihn weiter.
