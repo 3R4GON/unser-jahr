@@ -7,6 +7,7 @@ import { absolutePath, derivedRel } from './photos';
 import { config } from './config';
 import { monthName } from '#lib/months.ts';
 import type { CropRect } from '#lib/frames.ts';
+import { captionSvg, type CaptionMode } from './caption';
 
 /**
  * Bilder für Home Assistant (Kamera-Entitäten, z. B. auf Tessera-Panels).
@@ -109,6 +110,20 @@ export function visiblePhoto(userId: string, photoId: string) {
 	return mine ? row.id : null;
 }
 
+/** Text für die Beschriftung: Titel und „März 2026 · Sam“ (nur für sichtbare Bilder aufrufen) */
+export function captionInfo(photoId: string) {
+	const row = db
+		.select({ title: schema.entries.title, owner: schema.entries.userId, year: schema.entries.year, month: schema.entries.month, groupId: schema.entries.groupId })
+		.from(schema.photos)
+		.innerJoin(schema.entries, eq(schema.entries.id, schema.photos.entryId))
+		.where(eq(schema.photos.id, photoId))
+		.get();
+	if (!row) return null;
+	// echter Name auch beim eigenen Bild – das Display hängt für alle sichtbar an der Wand
+	const person = displayNames([row.owner], groupMembers(row.groupId))(row.owner);
+	return { title: row.title?.trim() || null, sub: `${monthName(row.month)} ${row.year} · ${person}` };
+}
+
 let active = 0;
 const waiting: (() => void)[] = [];
 
@@ -116,7 +131,15 @@ const waiting: (() => void)[] = [];
  * Verkleinertes Baseline-JPEG (kein Progressive – das können ESP32-Panels nicht dekodieren), ohne Metadaten.
  * fit = cover schneidet zu, contain lässt Ränder in der Hintergrundfarbe.
  */
-export async function renderHaPhoto(photoId: string, w: number, h: number, fit: 'cover' | 'contain', background: string, crop?: CropRect | null) {
+export async function renderHaPhoto(
+	photoId: string,
+	w: number,
+	h: number,
+	fit: 'cover' | 'contain',
+	background: string,
+	crop?: CropRect | null,
+	caption?: { mode: CaptionMode; title: string | null; sub: string } | null
+) {
 	if (active >= 3) await new Promise<void>((r) => waiting.push(r));
 	active++;
 	try {
@@ -139,9 +162,10 @@ export async function renderHaPhoto(photoId: string, w: number, h: number, fit: 
 				const height = Math.max(1, Math.min(ih - top, Math.round(crop.h * ih)));
 				img = sharp(await img.extract({ left, top, width, height }).toBuffer());
 			}
+			const overlay = caption ? captionSvg(w, h, caption.mode, caption.title, caption.sub) : null;
+			if (overlay) img = sharp(await img.resize(w, h, { fit, position: sharp.strategy.attention, background }).flatten({ background }).toBuffer()).composite([{ input: overlay }]);
+			else img = img.resize(w, h, { fit, position: sharp.strategy.attention, background }).flatten({ background });
 			return await img
-				.resize(w, h, { fit, position: sharp.strategy.attention, background })
-				.flatten({ background })
 				.jpeg({ quality: 82, progressive: false, mozjpeg: false, chromaSubsampling: '4:2:0' })
 				.toBuffer();
 		}

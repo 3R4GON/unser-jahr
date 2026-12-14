@@ -16,10 +16,12 @@ from homeassistant.helpers.event import async_track_time_interval
 from . import UnserJahrConfigEntry
 from .api import UnserJahrError
 from .const import (
+    DEFAULT_CAPTION,
     DEFAULT_FIT,
     DEFAULT_HEIGHT,
     DEFAULT_INTERVAL,
     DEFAULT_WIDTH,
+    OPT_CAPTION,
     OPT_FIT,
     OPT_HEIGHT,
     OPT_INTERVAL,
@@ -65,6 +67,7 @@ class _PhotoCamera(UnserJahrEntity, Camera):
             "width": o.get(OPT_WIDTH, DEFAULT_WIDTH),
             "height": o.get(OPT_HEIGHT, DEFAULT_HEIGHT),
             "fit": o.get(OPT_FIT, DEFAULT_FIT),
+            "caption": o.get(OPT_CAPTION, DEFAULT_CAPTION),
         }
 
     @property
@@ -84,12 +87,12 @@ class _PhotoCamera(UnserJahrEntity, Camera):
             return None
         o = self._options
         # "crop": Stand des eigenen Ausschnitts – ändert er sich, wird das Bild neu geholt
-        key = f"{p['id']}:{o['width']}x{o['height']}:{o['fit']}:{p.get('crop')}"
+        key = f"{p['id']}:{o['width']}x{o['height']}:{o['fit']}:{o['caption']}:{p.get('crop')}"
         async with self._lock:
             if self._image_cache and self._image_cache[0] == key:
                 return self._image_cache[1]
             try:
-                data = await self.coordinator.api.photo(p["id"], o["width"], o["height"], o["fit"])
+                data = await self.coordinator.api.photo(p["id"], o["width"], o["height"], o["fit"], o["caption"])
             except UnserJahrError as err:
                 _LOGGER.debug("Bild %s nicht abrufbar: %s", p["id"], err)
                 return self._image_cache[1] if self._image_cache else None

@@ -176,10 +176,9 @@ class UnserJahrApi:
             params["extras"] = "1"
         return check_photos(await self._get("/api/ha/photos", params))
 
-    async def photo(self, photo_id: str, width: int, height: int, fit: str) -> bytes:
-        data: bytes = await self._get(
-            f"/api/ha/photo/{quote(photo_id, safe='')}",
-            {"w": str(width), "h": str(height), "fit": fit},
-            image=True,
-        )
+    async def photo(self, photo_id: str, width: int, height: int, fit: str, caption: str = "none") -> bytes:
+        params = {"w": str(width), "h": str(height), "fit": fit}
+        if caption != "none":  # ältere Server kennen den Parameter nicht
+            params["caption"] = caption
+        data: bytes = await self._get(f"/api/ha/photo/{quote(photo_id, safe='')}", params, image=True)
         return data

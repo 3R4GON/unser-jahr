@@ -71,7 +71,8 @@
           "width": "Width",
           "height": "Height",
           "fit": "Fit",
-          "extras": "Include extra photos"
+          "extras": "Include extra photos",
+          "caption": "Caption"
         },
         "data_description": {
           "width": "4″ Guition panel: 480 × 480",
@@ -79,7 +80,8 @@
           "scope": "Which photos the slideshow shows – only revealed ones.",
           "interval": "How often the slideshow moves on.",
           "height": "4″ Guition panel: 480",
-          "extras": "Also up to three extra photos per month."
+          "extras": "Also up to three extra photos per month.",
+          "caption": "Shown at the bottom edge over a dark gradient. Titles are only shown for photos you can see in Unser Jahr yourself."
         }
       }
     }
@@ -97,6 +99,13 @@
       "options": {
         "cover": "Crop",
         "contain": "Fit"
+      }
+    },
+    "caption": {
+      "options": {
+        "none": "None",
+        "title": "Title",
+        "full": "Title, month and name"
       }
     }
   },

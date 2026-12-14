@@ -71,7 +71,8 @@
           "width": "Breite",
           "height": "Höhe",
           "fit": "Anpassung",
-          "extras": "Auch Extrabilder zeigen"
+          "extras": "Auch Extrabilder zeigen",
+          "caption": "Beschriftung"
         },
         "data_description": {
           "width": "4″-Guition-Panel: 480 × 480",
@@ -79,7 +80,8 @@
           "scope": "Welche Bilder die Diashow zeigt – immer nur aufgedeckte.",
           "interval": "Wie oft die Diashow zum nächsten Bild wechselt.",
           "height": "4″-Guition-Panel: 480",
-          "extras": "Neben den Hauptbildern auch bis zu drei Extras pro Monat."
+          "extras": "Neben den Hauptbildern auch bis zu drei Extras pro Monat.",
+          "caption": "Wird am unteren Rand über einem dunklen Verlauf eingeblendet. Titel erscheinen nur bei Bildern, die du in Unser Jahr selbst sehen darfst."
         }
       }
     }
@@ -97,6 +99,13 @@
       "options": {
         "cover": "Zuschneiden",
         "contain": "Einpassen"
+      }
+    },
+    "caption": {
+      "options": {
+        "none": "Keine",
+        "title": "Titel",
+        "full": "Titel, Monat und Name"
       }
     }
   },

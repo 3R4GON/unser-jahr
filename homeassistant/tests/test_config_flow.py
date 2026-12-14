@@ -16,6 +16,7 @@ from custom_components.unser_jahr.const import (
     CONF_URL,
     CONF_VERIFY_SSL,
     DOMAIN,
+    OPT_CAPTION,
     OPT_EXTRAS,
     OPT_FIT,
     OPT_HEIGHT,
@@ -165,12 +166,28 @@ async def test_options_flow(hass: HomeAssistant, uj_server: dict[str, Any]) -> N
     assert result["step_id"] == "init"
     result = await hass.config_entries.options.async_configure(
         result["flow_id"],
-        {OPT_SCOPE: "all", OPT_INTERVAL: 60.0, OPT_WIDTH: 320.0, OPT_HEIGHT: 240.0, OPT_FIT: "contain", OPT_EXTRAS: True},
+        {
+            OPT_SCOPE: "all",
+            OPT_INTERVAL: 60.0,
+            OPT_WIDTH: 320.0,
+            OPT_HEIGHT: 240.0,
+            OPT_FIT: "contain",
+            OPT_CAPTION: "full",
+            OPT_EXTRAS: True,
+        },
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert entry.options == {OPT_SCOPE: "all", OPT_INTERVAL: 60, OPT_WIDTH: 320, OPT_HEIGHT: 240, OPT_FIT: "contain", OPT_EXTRAS: True}
+    assert entry.options == {
+        OPT_SCOPE: "all",
+        OPT_INTERVAL: 60,
+        OPT_WIDTH: 320,
+        OPT_HEIGHT: 240,
+        OPT_FIT: "contain",
+        OPT_CAPTION: "full",
+        OPT_EXTRAS: True,
+    }
     assert all(isinstance(entry.options[k], int) for k in (OPT_INTERVAL, OPT_WIDTH, OPT_HEIGHT))
-    for bad in ({OPT_INTERVAL: 5}, {OPT_WIDTH: 5000}, {OPT_SCOPE: "__proto__"}, {OPT_FIT: "fill"}):
+    for bad in ({OPT_INTERVAL: 5}, {OPT_WIDTH: 5000}, {OPT_SCOPE: "__proto__"}, {OPT_FIT: "fill"}, {OPT_CAPTION: "svg"}):
         result = await hass.config_entries.options.async_init(entry.entry_id)
         with pytest.raises(Exception):  # noqa: B017 – Schema lehnt ab
             await hass.config_entries.options.async_configure(

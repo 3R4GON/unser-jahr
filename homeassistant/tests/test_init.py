@@ -19,6 +19,7 @@ from custom_components.unser_jahr.const import (
     CONF_URL,
     CONF_VERIFY_SSL,
     DOMAIN,
+    OPT_CAPTION,
     OPT_EXTRAS,
     OPT_FIT,
     OPT_HEIGHT,
@@ -327,3 +328,28 @@ async def test_crop_change_renews_camera_cache(hass: HomeAssistant, uj_server: d
         split["crop"] += 1
         await async_get_image(hass, cam)
         assert calls == 2, "geänderter Ausschnitt wird nicht neu geholt"
+
+
+async def test_camera_caption_overlay(hass: HomeAssistant, uj_server: dict[str, Any]) -> None:
+    """Beschriftung: unten dunkler Verlauf mit Text, oben unverändert; Optionswechsel holt das Bild neu."""
+    plain_entry = await _setup(hass, uj_server)
+    plain = (await async_get_image(hass, _entity(hass, plain_entry, "camera", "current"))).content
+    assert await hass.config_entries.async_unload(plain_entry.entry_id)
+
+    entry = await _setup(hass, uj_server, options={OPT_CAPTION: "full"})
+    captioned = (await async_get_image(hass, _entity(hass, entry, "camera", "current"))).content
+    assert _jpeg_size(captioned) == (480, 480, 0xC0)
+    top_plain, bottom_plain = _bands(plain)
+    top_cap, bottom_cap = _bands(captioned)
+    assert abs(top_plain - top_cap) < 2
+    assert bottom_cap < bottom_plain - 10
+
+
+def _bands(data: bytes) -> tuple[float, float]:
+    from io import BytesIO  # noqa: PLC0415
+
+    from PIL import Image, ImageStat  # noqa: PLC0415
+
+    img = Image.open(BytesIO(data)).convert("L")
+    w, h = img.size
+    return ImageStat.Stat(img.crop((0, 0, w, h // 2))).mean[0], ImageStat.Stat(img.crop((0, h - h // 10, w, h))).mean[0]

@@ -14,10 +14,12 @@ OPT_INTERVAL = "interval"
 OPT_WIDTH = "width"
 OPT_HEIGHT = "height"
 OPT_FIT = "fit"
+OPT_CAPTION = "caption"
 OPT_EXTRAS = "extras"
 
 SCOPES = ["year", "month", "year_ago", "all"]
 FITS = ["cover", "contain"]
+CAPTIONS = ["none", "title", "full"]
 
 # Guition ESP32-S3-4848S040 (4") hat 480 × 480 Pixel
 DEFAULT_SCOPE = "year"
@@ -25,6 +27,7 @@ DEFAULT_INTERVAL = 300
 DEFAULT_WIDTH = 480
 DEFAULT_HEIGHT = 480
 DEFAULT_FIT = "cover"
+DEFAULT_CAPTION = "none"
 
 MIN_INTERVAL = 30
 MAX_INTERVAL = 86400

@@ -13,10 +13,12 @@ import voluptuous as vol
 
 from .api import UnserJahrApi, UnserJahrAuthError, UnserJahrError, normalize_url
 from .const import (
+    CAPTIONS,
     CONF_GROUP,
     CONF_TOKEN,
     CONF_URL,
     CONF_VERIFY_SSL,
+    DEFAULT_CAPTION,
     DEFAULT_FIT,
     DEFAULT_HEIGHT,
     DEFAULT_INTERVAL,
@@ -28,6 +30,7 @@ from .const import (
     MAX_SIZE,
     MIN_INTERVAL,
     MIN_SIZE,
+    OPT_CAPTION,
     OPT_EXTRAS,
     OPT_FIT,
     OPT_HEIGHT,
@@ -209,6 +212,9 @@ class UnserJahrOptionsFlow(OptionsFlowWithReload):
                 vol.Required(OPT_HEIGHT, default=DEFAULT_HEIGHT): size,
                 vol.Required(OPT_FIT, default=DEFAULT_FIT): selector.SelectSelector(
                     selector.SelectSelectorConfig(options=FITS, translation_key="fit")
+                ),
+                vol.Required(OPT_CAPTION, default=DEFAULT_CAPTION): selector.SelectSelector(
+                    selector.SelectSelectorConfig(options=CAPTIONS, translation_key="caption")
                 ),
                 vol.Required(OPT_EXTRAS, default=False): bool,
             }

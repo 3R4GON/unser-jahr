@@ -167,7 +167,7 @@ try {
 			.replaceAll('{x}', enc(value()));
 	const query = () => {
 		const q = new URLSearchParams();
-		for (let i = Math.floor(rnd() * 4); i > 0; i--) q.append(pick(['format', 'bilder', 'beschnitt', 'group', 'scope', 'page', 'fav', 'album', 'year', 'month', 'size', 'w', 'h', 'fit', 'bg', 'crop', 'next', 'extras', 'code', 'state', 'x']), value());
+		for (let i = Math.floor(rnd() * 4); i > 0; i--) q.append(pick(['format', 'bilder', 'beschnitt', 'group', 'scope', 'caption', 'page', 'fav', 'album', 'year', 'month', 'size', 'w', 'h', 'fit', 'bg', 'crop', 'next', 'extras', 'code', 'state', 'x']), value());
 		const s = q.toString();
 		return s ? `?${s}` : '';
 	};
