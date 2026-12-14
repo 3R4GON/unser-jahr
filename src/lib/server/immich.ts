@@ -225,8 +225,22 @@ export async function thumbnail(key: string, id: string, size: 'thumbnail' | 'pr
 	return { buf, type };
 }
 
+/** Ort/Datum, die Immich kennt – auch wenn sie nicht in der Datei stehen (Sidecar, in Immich nachgetragen) */
+function immichMeta(info: Record<string, unknown>) {
+	const ex = isObj(info.exifInfo) ? info.exifInfo : {};
+	const lat = typeof ex.latitude === 'number' ? ex.latitude : NaN;
+	const lng = typeof ex.longitude === 'number' ? ex.longitude : NaN;
+	const geo = Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && !(lat === 0 && lng === 0);
+	const d = typeof ex.dateTimeOriginal === 'string' ? new Date(ex.dateTimeOriginal) : null;
+	return {
+		lat: geo ? Math.round(lat * 1e6) / 1e6 : null,
+		lng: geo ? Math.round(lng * 1e6) / 1e6 : null,
+		takenAt: d && !isNaN(d.getTime()) && d.getFullYear() > 1900 && d.getFullYear() < 2200 ? d : null
+	};
+}
+
 /** Original herunterladen – als File für die normale Upload-Verarbeitung (Format prüft storePhoto) */
-export async function original(key: string, id: string): Promise<File> {
+export async function original(key: string, id: string): Promise<{ file: File; meta: ReturnType<typeof immichMeta> }> {
 	if (!isAssetId(id)) throw new ImmichError('Ungültige Bild-ID.');
 	const info = await json(key, `/api/assets/${id}`, undefined, GONE);
 	if (!isObj(info) || typeof info.id !== 'string' || info.id.toLowerCase() !== id.toLowerCase())
@@ -241,7 +255,7 @@ export async function original(key: string, id: string): Promise<File> {
 		if (e instanceof ImmichError && e.message.includes('zu groß')) throw new ImmichError(`„${name}“ ist größer als ${config.maxUploadMb} MB.`);
 		throw e;
 	});
-	return new File([new Uint8Array(buf)], name);
+	return { file: new File([new Uint8Array(buf)], name), meta: immichMeta(info) };
 }
 
 /** Schlüssel beim Speichern prüfen – eine Mini-Suche braucht nur asset.read */

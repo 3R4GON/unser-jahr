@@ -73,7 +73,9 @@ export type ProcessedPhoto = {
 /** Speichert das Original unverändert und erzeugt WebP-Varianten. */
 export async function storePhoto(
 	file: File,
-	target: { groupId: string; year: number; month: number }
+	target: { groupId: string; year: number; month: number },
+	/** Ersatz, wenn die Datei selbst keine Angaben hat (z. B. Ort, den Immich aus einer Sidecar-Datei kennt) */
+	fallback?: Partial<ExifInfo> | null
 ): Promise<ProcessedPhoto> {
 	if (file.size > config.maxUploadMb * 1024 * 1024)
 		throw new PhotoError(`„${file.name}“ ist größer als ${config.maxUploadMb} MB.`);
@@ -104,7 +106,9 @@ export async function storePhoto(
 	const width = (swap ? meta.height : meta.width) ?? 0;
 	const height = (swap ? meta.width : meta.height) ?? 0;
 
-	const { takenAt, lat, lng } = await readExif(original);
+	const fromFile = await readExif(original);
+	const takenAt = fromFile.takenAt ?? fallback?.takenAt ?? null;
+	const [lat, lng] = fromFile.lat !== null ? [fromFile.lat, fromFile.lng] : [fallback?.lat ?? null, fallback?.lng ?? null];
 
 	const id = crypto.randomUUID();
 	const mm = String(target.month).padStart(2, '0');
@@ -139,14 +143,30 @@ export async function storePhoto(
 	};
 }
 
-const EXIF_OPTIONS = { tiff: true, exif: true, gps: true, ifd1: false, xmp: false, icc: false, iptc: false, jfif: false, ihdr: false };
-type ExifInfo = { takenAt: Date | null; lat: number | null; lng: number | null };
+// XMP mit: manche Apps (Bildbearbeitung, Exporte, Drohnen) schreiben Ort/Datum nur dorthin
+const EXIF_OPTIONS = { tiff: true, exif: true, gps: true, ifd1: false, xmp: true, icc: false, iptc: false, jfif: false, ihdr: false };
+export type ExifInfo = { takenAt: Date | null; lat: number | null; lng: number | null };
+
+/** XMP-Koordinate: „53,33.5N“ (Grad,Minuten), „53,33,30N“ (Grad,Minuten,Sekunden) oder Dezimalzahl */
+export function xmpCoord(v: unknown): number {
+	if (typeof v === 'number') return v;
+	if (typeof v !== 'string' || v.length > 40) return NaN;
+	const m = /^\s*(-?\d+(?:\.\d+)?)(?:,(\d+(?:\.\d+)?))?(?:,(\d+(?:\.\d+)?))?\s*([NSEW])?\s*$/i.exec(v);
+	if (!m) return NaN;
+	const n = Number(m[1]) + Number(m[2] ?? 0) / 60 + Number(m[3] ?? 0) / 3600;
+	return /[SW]/i.test(m[4] ?? '') ? -n : n;
+}
+
+function toDate(d: unknown) {
+	const date = d instanceof Date ? d : typeof d === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(d) ? new Date(d) : null;
+	return date && !isNaN(date.getTime()) ? date : null;
+}
 
 function toInfo(exif: Record<string, unknown> | undefined): ExifInfo {
-	const d = exif?.DateTimeOriginal ?? exif?.CreateDate;
-	const takenAt = d instanceof Date && !isNaN(d.getTime()) ? d : null;
-	const lat = Number(exif?.latitude);
-	const lng = Number(exif?.longitude);
+	const takenAt = toDate(exif?.DateTimeOriginal) ?? toDate(exif?.CreateDate);
+	// EXIF (latitude/longitude von exifr) zuerst, sonst XMP (GPSLatitude als Text)
+	const lat = exif?.latitude !== undefined ? Number(exif.latitude) : xmpCoord(exif?.GPSLatitude);
+	const lng = exif?.longitude !== undefined ? Number(exif.longitude) : xmpCoord(exif?.GPSLongitude);
 	// 0/0 schreiben manche Kameras ohne GPS-Fix
 	const valid = Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && !(lat === 0 && lng === 0);
 	return { takenAt, lat: valid ? Math.round(lat * 1e6) / 1e6 : null, lng: valid ? Math.round(lng * 1e6) / 1e6 : null };

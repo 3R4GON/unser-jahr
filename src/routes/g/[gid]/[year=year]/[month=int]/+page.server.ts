@@ -66,6 +66,8 @@ export const actions: Actions = {
 		// Bilder aus Immich: nur IDs kommen vom Browser, die Originale holt der Server selbst
 		const immichMain = str(fd, 'immichMain', 64);
 		const immichExtras = fd.getAll('immichExtras').map((x) => (typeof x === 'string' ? x : ''));
+		// Ort/Datum aus Immich als Ersatz, falls sie nicht in der Datei stehen
+		const immichMeta = new Map<File, { lat: number | null; lng: number | null; takenAt: Date | null }>();
 		const hasMain = main instanceof File && main.size > 0;
 		if ((immichMain && (hasMain || !isAssetId(immichMain))) || !immichExtras.every(isAssetId) || immichExtras.length > MAX_EXTRAS)
 			return fail(400, { error: 'Ungültige Auswahl aus Immich.', title, note });
@@ -75,8 +77,16 @@ export const actions: Actions = {
 			const key = immichEnabled() ? keyOf(me.id) : null;
 			if (!key) return fail(400, { error: 'Bitte zuerst in den Einstellungen mit Immich verbinden.', title, note });
 			try {
-				if (immichMain) main = await original(key, immichMain);
-				for (const id of immichExtras) extras.push(await original(key, id));
+				if (immichMain) {
+					const o = await original(key, immichMain);
+					main = o.file;
+					immichMeta.set(o.file, o.meta);
+				}
+				for (const id of immichExtras) {
+					const o = await original(key, id);
+					extras.push(o.file);
+					immichMeta.set(o.file, o.meta);
+				}
 			} catch (e) {
 				if (e instanceof ImmichError) return fail(e.status === 404 ? 400 : 502, { error: e.message, title, note });
 				throw e;
@@ -86,7 +96,7 @@ export const actions: Actions = {
 
 		const stored: ProcessedPhoto[] = [];
 		try {
-			for (const f of [main, ...extras]) stored.push(await storePhoto(f, { groupId: group.id, year, month }));
+			for (const f of [main, ...extras]) stored.push(await storePhoto(f, { groupId: group.id, year, month }, immichMeta.get(f)));
 		} catch (e) {
 			await Promise.all(stored.map((p) => removeFiles(p.id, p.originalPath)));
 			if (e instanceof PhotoError) return fail(400, { error: e.message, title, note });

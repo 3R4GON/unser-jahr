@@ -50,6 +50,13 @@
       "when": 1797256869238,
       "tag": "0006_favorites",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1797259185502,
+      "tag": "0007_rescan_xmp_geo",
+      "breakpoints": true
     }
   ]
 }

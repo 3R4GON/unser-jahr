@@ -22,11 +22,21 @@ export async function startImmichMock({ year }) {
 	};
 	const album = uuid();
 	const ids = {
-		march1: await add('chris', { name: 'IMG_0301.jpg', date: `${year}-03-05T10:00:00.000Z`, color: '#ff0000' }),
-		march2: await add('chris', { name: 'IMG_0302.jpg', date: `${year}-03-20T18:30:00.000Z`, favorite: true, album, color: '#00ff00' }),
+		// Ort nur in Immich (z. B. Sidecar/nachgetragen), nicht in der Datei
+		march1: await add('chris', { name: 'IMG_0301.jpg', date: `${year}-03-05T10:00:00.000Z`, color: '#ff0000', exifInfo: { latitude: 53.551086, longitude: 9.993682, dateTimeOriginal: `${year}-03-05T10:00:00.000Z` } }),
+		march2: await add('chris', { name: 'IMG_0302.jpg', date: `${year}-03-20T18:30:00.000Z`, favorite: true, album, color: '#00ff00', exifInfo: { latitude: 999, longitude: 'x', dateTimeOriginal: 'kaputt' } }),
 		// 1. März 00:30 Ortszeit = 28./29. Feb UTC – muss trotzdem zum März zählen
 		marchEarly: await add('chris', { name: 'IMG_0300.jpg', date: `${year}-02-28T23:30:00.000Z`, color: '#ffff00' }),
-		april: await add('chris', { name: 'IMG_0401.heic.jpg', date: `${year}-04-02T12:00:00.000Z`, color: '#0000ff' }),
+		// Datei hat eigenes GPS (München), Immich meint Hamburg → Datei gewinnt
+		april: await add('chris', {
+			name: 'IMG_0401.heic.jpg',
+			date: `${year}-04-02T12:00:00.000Z`,
+			exifInfo: { latitude: 53.55, longitude: 9.99 },
+			buf: await sharp({ create: { width: 800, height: 600, channels: 3, background: '#0000ff' } })
+				.jpeg()
+				.withExif({ IFD3: { GPSLatitudeRef: 'N', GPSLatitude: '48/1 8/1 0/1', GPSLongitudeRef: 'E', GPSLongitude: '11/1 34/1 0/1' } })
+				.toBuffer()
+		}),
 		copied: await add('chris', { name: 'Kopie von Urlaub.jpg', date: `${year + 1}-01-15T09:00:00.000Z`, color: '#ff00ff' }),
 		video: await add('chris', { type: 'VIDEO', name: 'clip.mp4', date: `${year}-03-10T10:00:00.000Z`, buf: Buffer.from('nicht wirklich ein Video') }),
 		notImage: await add('chris', { name: 'evil.jpg', date: `${year}-05-01T10:00:00.000Z`, buf: Buffer.from('<?php system($_GET[1]); ?>'.padEnd(200, ' ')) }),
@@ -91,7 +101,7 @@ export async function startImmichMock({ year }) {
 		if ((m = /^\/api\/assets\/([^/]+)(\/thumbnail|\/original)?$/.exec(url.pathname))) {
 			const a = assets.get(m[1]);
 			if (!a || a.owner !== k.owner) return send(res, 404, { message: 'Not found' });
-			if (!m[2]) return send(res, 200, { id: mock.mode === 'wrongid' ? uuid() : m[1], type: a.type, originalFileName: a.name });
+			if (!m[2]) return send(res, 200, { id: mock.mode === 'wrongid' ? uuid() : m[1], type: a.type, originalFileName: a.name, ...(a.exifInfo ? { exifInfo: a.exifInfo } : {}) });
 			if (m[2] === '/thumbnail') {
 				if (mock.mode === 'svgthumb') return send(res, 200, '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>', 'image/svg+xml');
 				return send(res, 200, await sharp(a.buf).resize(250).webp().toBuffer().catch(() => a.buf), 'image/webp');
