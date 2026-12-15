@@ -365,8 +365,8 @@ try {
 	await test('Akzentfarbe: nur erlaubte Werte werden gespeichert', async () => {
 		await admin.action('/settings?/profile', { name: 'Chris', accent: 'red;}</style><script>alert(1)</script>' });
 		eq(one("select accent from users where email='chris@example.com'").accent, '#B4532A');
-		await admin.action('/settings?/profile', { name: 'Chris', accent: '#B04A6E' });
-		eq(one("select accent from users where email='chris@example.com'").accent, '#B04A6E');
+		await admin.action('/settings?/profile', { name: 'Chris', accent: '#DC9F96' });
+		eq(one("select accent from users where email='chris@example.com'").accent, '#DC9F96');
 	});
 
 	await test('Passwortänderung braucht das aktuelle Passwort', async () => {

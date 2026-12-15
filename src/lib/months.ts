@@ -13,12 +13,18 @@ export const MONTHS = [
 	'Dezember'
 ];
 
-export const ACCENTS = [
+/**
+ * Akzentfarben. Helle Töne brauchen dunkle Schrift auf Knöpfen (on) und eine dunklere Variante
+ * für Text/Fokusrahmen (text), damit der Kontrast (WCAG AA) stimmt.
+ */
+export const ACCENTS: { value: string; label: string; on?: string; text?: string }[] = [
 	{ value: '#B4532A', label: 'Rost' },
-	{ value: '#B04A6E', label: 'Rosa' },
+	{ value: '#DC9F96', label: 'Rosa', on: '#2b211c', text: '#845f5a' },
 	{ value: '#2F5D50', label: 'Grün' },
 	{ value: '#3D4F7A', label: 'Blau' }
 ];
+
+export const accentOf = (value: string | null | undefined) => ACCENTS.find((a) => a.value === value) ?? ACCENTS[0];
 
 export function monthName(m: number) {
 	return MONTHS[m - 1] ?? '';

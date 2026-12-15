@@ -745,6 +745,48 @@ try {
 		}
 	});
 
+	await t.test('Akzent Rosa (#DC9F96): Kontraste stimmen (dunkle Schrift auf Knöpfen)', async () => {
+		srv.exec("update users set accent='#DC9F96' where email=?", 'chris@example.com');
+		try {
+			const p = await ctx(admin, { width: 1280, height: 900 });
+			for (const page of [`/g/${gid}/${Y}`, `/g/${gid}/${prev.y}/${prev.m}`, '/settings']) {
+				await go(p, page);
+				await axe(p, `Rosa ${page}`);
+			}
+			const btn = await p.locator('.btn.primary').first().evaluate((el) => getComputedStyle(el).color);
+			eq(btn, 'rgb(43, 33, 28)', 'Schrift auf rosa Knopf');
+			await p.context().close();
+		} finally {
+			srv.exec("update users set accent='#B4532A' where email=?", 'chris@example.com');
+		}
+	});
+
+	await t.test('Karte: Jahr per Pfeil wechseln zeigt die Punkte des neuen Jahres', async () => {
+		await admin.post('/groups?/create', { name: 'Kartenjahre' });
+		const g = srv.one("select id from groups where name='Kartenjahre'").id;
+		const gps = (lat, lng) =>
+			sharp({ create: { width: 600, height: 400, channels: 3, background: '#777' } })
+				.jpeg()
+				.withExif({ IFD3: { GPSLatitudeRef: 'N', GPSLatitude: `${lat}/1 0/1 0/1`, GPSLongitudeRef: 'E', GPSLongitude: `${lng}/1 0/1 0/1` } })
+				.toBuffer();
+		// Vorjahr: 3 Orte (Hauptbild + 2 Extras), Jahr davor: 1 Ort
+		await admin.action(`/g/${g}/${Y - 1}/2?/upload`, form(await gps(53, 10), 'image/jpeg', 'a.jpg', [await gps(48, 11), await gps(50, 8)]));
+		await admin.action(`/g/${g}/${Y - 2}/2?/upload`, form(await gps(54, 9), 'image/jpeg', 'b.jpg'));
+		const p = await ctx(admin, { width: 1280, height: 900 });
+		await go(p, `/g/${g}/${Y - 1}/karte`);
+		const dots = () => p.locator('.leaflet-overlay-pane path.leaflet-interactive').count();
+		await p.waitForFunction(() => document.querySelectorAll('.leaflet-overlay-pane path.leaflet-interactive').length === 3);
+		await p.getByRole('link', { name: `Karte ${Y - 2}` }).click();
+		await p.waitForURL(`**/g/${g}/${Y - 2}/karte`);
+		await p.waitForFunction(() => document.querySelectorAll('.leaflet-overlay-pane path.leaflet-interactive').length === 1, null, { timeout: 5000 });
+		eq(await dots(), 1, 'Karte zeigt noch das alte Jahr');
+		await p.getByRole('link', { name: `Karte ${Y - 1}` }).click();
+		await p.waitForURL(`**/g/${g}/${Y - 1}/karte`);
+		await p.waitForFunction(() => document.querySelectorAll('.leaflet-overlay-pane path.leaflet-interactive').length === 3, null, { timeout: 5000 });
+		assert(p.consoleErrors.length === 0, p.consoleErrors.join('\n'));
+		await p.context().close();
+	});
+
 	await t.test('Lieblingsbild: Karte im Vorjahr, Bild antippen, Wahl erscheint, Story-Folie', async () => {
 		for (const [i, vp] of [{ width: 390, height: 844 }, { width: 1280, height: 900 }].entries()) {
 			await admin.post('/groups?/create', { name: `Liebling ${i}` });

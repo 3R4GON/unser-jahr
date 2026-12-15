@@ -4,7 +4,7 @@ import { MAX_PIXELS, absolutePath, derivedRel } from './photos';
 import { clean, createPdf } from './pdf';
 import { drawPlacesLegend, drawPlacesMap } from './pdf-map';
 import { holidays, isoWeek } from '#lib/holidays.ts';
-import { monthName } from '#lib/months.ts';
+import { monthName, accentOf } from '#lib/months.ts';
 import type { SessionUser } from './auth';
 import type { YearPlaces } from './year-map';
 import { photosOf, revealedYear } from './reveal';
@@ -175,7 +175,8 @@ export async function renderCalendar(
 	const { b, W, H, landscape, k } = g; // k: Skalierung A4 → A3
 	/** eigener Ausschnitt der Person, die den Kalender erstellt, passend zum Seitenverhältnis dieser Fläche */
 	const crop = (p: CalPhoto, w: number, h: number) => cropForSize(ctx.userId, p.id, ...slotAspect(w, h));
-	const accent = /^#[0-9A-Fa-f]{6}$/.test(ctx.accent) ? ctx.accent : '#B4532A';
+	// helle Akzente (Rosa) für Schrift abdunkeln, sonst sind Sonntage/Feiertage im Druck schlecht lesbar
+	const accent = /^#[0-9A-Fa-f]{6}$/.test(ctx.accent) ? (accentOf(ctx.accent).value === ctx.accent ? (accentOf(ctx.accent).text ?? ctx.accent) : ctx.accent) : '#B4532A';
 	const title = clean(o.title) || `${clean(ctx.groupName)} ${o.targetYear}`;
 
 	const { doc, done } = createPdf([W, H], title);

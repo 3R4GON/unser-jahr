@@ -35,7 +35,10 @@
 				{/each}
 			</ul>
 		{/if}
-		<YearMap places={data.places} groupId={data.group.id} year={data.year} tiles={data.tiles} attribution={data.attribution} maxZoom={data.maxZoom} />
+		<!-- neu aufbauen, wenn sich das Jahr ändert (die Karte liest ihre Punkte nur beim Start) -->
+		{#key `${data.group.id}:${data.year}`}
+			<YearMap places={data.places} groupId={data.group.id} year={data.year} tiles={data.tiles} attribution={data.attribution} maxZoom={data.maxZoom} />
+		{/key}
 	{:else}
 		<div class="card empty">
 			<Icon name="pin" size={28} />

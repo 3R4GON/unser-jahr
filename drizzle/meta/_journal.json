@@ -64,6 +64,13 @@
       "when": 1797333264176,
       "tag": "0008_immich_album",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1797342741353,
+      "tag": "0009_rosa_neu",
+      "breakpoints": true
     }
   ]
 }

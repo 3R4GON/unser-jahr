@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { accentOf } from '#lib/months.ts';
 	import '../app.css';
 	import { page } from '$app/state';
 	import { onMount } from 'svelte';
@@ -8,6 +9,7 @@
 	import { loadDraft, markRedirected } from '#lib/upload-draft.ts';
 
 	let { data, children } = $props();
+	const accent = $derived(accentOf(data.user?.accent));
 	onMount(() => {
 		initInstall();
 		// Android hat die App während der Fotoauswahl beendet und auf der Startseite neu gestartet:
@@ -45,7 +47,12 @@
 	<title>Unser Jahr</title>
 </svelte:head>
 
-<div class="app" style:--accent={data.user?.accent ?? '#B4532A'}>
+<div
+	class="app"
+	style:--accent={accent.value}
+	style:--on-accent={accent.on ?? null}
+	style:--accent-text={accent.text ?? null}
+>
 	{#if chrome}
 		<aside class="sidebar">
 			<div class="brand">
