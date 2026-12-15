@@ -269,3 +269,69 @@ export function keyOrStatus(userId: string): { key: string } | { status: number;
 	const key = keyOf(userId);
 	return key ? { key } : { status: 409, message: 'Bitte zuerst in den Einstellungen mit Immich verbinden.' };
 }
+
+// ---------- Ort für vorhandene Bilder nachtragen ----------
+
+const wallTime = (d: Date) => {
+	const p = (n: number) => String(n).padStart(2, '0');
+	return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+};
+const stem = (n: string) => n.toLowerCase().replace(/\.[a-z0-9]+$/, '').replace(/\.(heic|heif)$/, '');
+const searchItems = (r: unknown) => (isObj(r) && isObj(r.assets) && Array.isArray(r.assets.items) ? r.assets.items : []);
+
+export type GeoMatch = { lat: number; lng: number } | 'none' | 'ambiguous' | 'nolocation';
+
+/**
+ * Passendes Foto in Immich finden und dessen Ort liefern.
+ * 1. gleiche Aufnahmezeit (Sekunde, Ortszeit), bei mehreren Treffern Dateiname bzw. Bildgröße als Entscheidung
+ * 2. ohne Aufnahmezeit: gleicher Dateiname, nur wenn eindeutig
+ * Nie raten: mehrere gleich gute Treffer → 'ambiguous'.
+ */
+export async function findLocation(key: string, photo: { takenAt: Date | null; name: string; width: number; height: number }): Promise<GeoMatch> {
+	let candidates: { id: string; name: string }[] = [];
+	if (photo.takenAt) {
+		const t = photo.takenAt.getTime();
+		// ±14 h: Immich rechnet die Zeit je nach Zeitzone des Fotos in UTC um – verglichen wird danach die Ortszeit
+		const r = await json(key, '/api/search/metadata', {
+			type: 'IMAGE',
+			takenAfter: new Date(t - 14 * 3600_000).toISOString(),
+			takenBefore: new Date(t + 14 * 3600_000).toISOString(),
+			size: 200,
+			page: 1
+		});
+		const want = wallTime(photo.takenAt);
+		candidates = searchItems(r)
+			.filter((a): a is Record<string, unknown> => isObj(a) && isAssetId(a.id) && typeof a.localDateTime === 'string' && a.localDateTime.slice(0, 19) === want)
+			.map((a) => ({ id: (a.id as string).toLowerCase(), name: cleanName(a.originalFileName) }));
+	}
+	if (!candidates.length && photo.name && !/^(image|datei|immich)\.(jpe?g|png|heic|webp)$/i.test(photo.name)) {
+		const r = await json(key, '/api/search/metadata', { type: 'IMAGE', originalFileName: photo.name, size: 20, page: 1 });
+		candidates = searchItems(r)
+			.filter((a): a is Record<string, unknown> => isObj(a) && isAssetId(a.id) && stem(cleanName(a.originalFileName)) === stem(photo.name))
+			.map((a) => ({ id: (a.id as string).toLowerCase(), name: cleanName(a.originalFileName) }));
+		if (candidates.length > 1) return 'ambiguous';
+	}
+	if (!candidates.length) return 'none';
+
+	const infos = [];
+	for (const c of candidates.slice(0, 10)) {
+		const info = await json(key, `/api/assets/${c.id}`, undefined, GONE).catch(() => null);
+		if (!isObj(info)) continue;
+		const ex = isObj(info.exifInfo) ? info.exifInfo : {};
+		const w = Number(ex.exifImageWidth);
+		const h = Number(ex.exifImageHeight);
+		infos.push({ ...c, meta: immichMeta(info), sameSize: (w === photo.width && h === photo.height) || (w === photo.height && h === photo.width) });
+	}
+	let best = infos;
+	if (best.length > 1) {
+		const byName = best.filter((i) => stem(i.name) === stem(photo.name));
+		if (byName.length) best = byName;
+	}
+	if (best.length > 1) {
+		const bySize = best.filter((i) => i.sameSize);
+		if (bySize.length) best = bySize;
+	}
+	if (best.length !== 1) return best.length ? 'ambiguous' : 'none';
+	const { lat, lng } = best[0].meta;
+	return lat !== null && lng !== null ? { lat, lng } : 'nolocation';
+}

@@ -40,6 +40,9 @@ export async function startImmichMock({ year }) {
 		copied: await add('chris', { name: 'Kopie von Urlaub.jpg', date: `${year + 1}-01-15T09:00:00.000Z`, color: '#ff00ff' }),
 		video: await add('chris', { type: 'VIDEO', name: 'clip.mp4', date: `${year}-03-10T10:00:00.000Z`, buf: Buffer.from('nicht wirklich ein Video') }),
 		notImage: await add('chris', { name: 'evil.jpg', date: `${year}-05-01T10:00:00.000Z`, buf: Buffer.from('<?php system($_GET[1]); ?>'.padEnd(200, ' ')) }),
+		// zwei Fotos mit identischer Aufnahmezeit und Größe → nicht eindeutig
+		dupA: await add('chris', { name: 'BURST_1.jpg', date: `${year}-06-01T10:00:00.000Z`, exifInfo: { latitude: 50.1, longitude: 8.6 } }),
+		dupB: await add('chris', { name: 'BURST_2.jpg', date: `${year}-06-01T10:00:00.000Z`, exifInfo: { latitude: 51.2, longitude: 6.7 } }),
 		sam: await add('sam', { name: 'SAM_1.jpg', date: `${year}-03-07T10:00:00.000Z`, color: '#00ffff' })
 	};
 	for (let i = 0; i < 70; i++) await add('chris', { name: `OLD_${i}.jpg`, date: `${year - 1}-06-${String((i % 28) + 1).padStart(2, '0')}T10:00:00.000Z`, color: '#888888' });
@@ -81,6 +84,7 @@ export async function startImmichMock({ year }) {
 			if (q.takenBefore) list = list.filter(([, a]) => a.date <= q.takenBefore);
 			if (q.isFavorite) list = list.filter(([, a]) => a.favorite);
 			if (q.albumIds) list = list.filter(([, a]) => q.albumIds.includes(a.album));
+			if (q.originalFileName) list = list.filter(([, a]) => a.name.toLowerCase().includes(String(q.originalFileName).toLowerCase()));
 			list.sort((a, b) => (a[1].date < b[1].date ? 1 : -1));
 			const size = q.size ?? 250, page = q.page ?? 1;
 			const items = list.slice((page - 1) * size, page * size).map(([id, a]) => ({
@@ -101,7 +105,7 @@ export async function startImmichMock({ year }) {
 		if ((m = /^\/api\/assets\/([^/]+)(\/thumbnail|\/original)?$/.exec(url.pathname))) {
 			const a = assets.get(m[1]);
 			if (!a || a.owner !== k.owner) return send(res, 404, { message: 'Not found' });
-			if (!m[2]) return send(res, 200, { id: mock.mode === 'wrongid' ? uuid() : m[1], type: a.type, originalFileName: a.name, ...(a.exifInfo ? { exifInfo: a.exifInfo } : {}) });
+			if (!m[2]) return send(res, 200, { id: mock.mode === 'wrongid' ? uuid() : m[1], type: a.type, originalFileName: a.name, ...(a.exifInfo ? { exifInfo: { exifImageWidth: 800, exifImageHeight: 600, ...a.exifInfo } } : {}) });
 			if (m[2] === '/thumbnail') {
 				if (mock.mode === 'svgthumb') return send(res, 200, '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>', 'image/svg+xml');
 				return send(res, 200, await sharp(a.buf).resize(250).webp().toBuffer().catch(() => a.buf), 'image/webp');

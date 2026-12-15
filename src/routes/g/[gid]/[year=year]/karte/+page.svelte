@@ -2,7 +2,9 @@
 	import SubpageHeader from '#lib/components/SubpageHeader.svelte';
 	import Icon from '#lib/Icon.svelte';
 	import YearMap from '#lib/components/YearMap.svelte';
-	let { data } = $props();
+	import { enhance } from '$app/forms';
+	let { data, form } = $props();
+	let busy = $state(false);
 	const s = $derived(data.stats);
 	const people = $derived(data.people.filter((p) => data.places.some((x) => x.userId === p.id)));
 </script>
@@ -13,6 +15,12 @@
 	<SubpageHeader back={`/g/${data.group.id}/${data.year}`} backLabel={`Zurück zu ${data.year}`} title={`Unsere Orte ${data.year}`}>
 		<p class="hand group-name">{data.group.name}</p>
 	</SubpageHeader>
+
+	<nav class="year-switch" aria-label="Jahr wechseln">
+		<a class="btn icon-btn" href={`/g/${data.group.id}/${data.year - 1}/karte`} aria-label={`Karte ${data.year - 1}`}><Icon name="left" /></a>
+		<span class="year">{data.year}</span>
+		<a class="btn icon-btn" href={`/g/${data.group.id}/${data.year + 1}/karte`} aria-label={`Karte ${data.year + 1}`}><Icon name="right" /></a>
+	</nav>
 
 	{#if data.places.length}
 		<ul class="stats" aria-label="Kennzahlen">
@@ -39,10 +47,37 @@
 		</div>
 	{/if}
 
+	{#if data.ownMissing || form?.geo}
+		<section class="card geo" aria-labelledby="geo-h">
+			<h2 id="geo-h">Orte aus Immich nachtragen</h2>
+			{#if form?.geo}
+				{@const g = form.geo}
+				<p role="status">
+					<strong>{g.filled} {g.filled === 1 ? 'Ort' : 'Orte'} ergänzt.</strong>
+					{#if g.none}{g.none} nicht in Immich gefunden.{/if}
+					{#if g.nolocation}{g.nolocation} auch in Immich ohne Ort.{/if}
+					{#if g.ambiguous}{g.ambiguous} nicht eindeutig – dort lieber nichts geraten.{/if}
+				</p>
+			{/if}
+			{#if form?.geoError}<p class="error" role="alert">{form.geoError}</p>{/if}
+			{#if data.ownMissing}
+				<p class="muted">
+					{data.ownMissing}
+					{data.ownMissing === 1 ? 'deiner Bilder hat' : 'deiner Bilder haben'} keinen Ort – oft entfernt ihn das Handy beim Hochladen. Unser Jahr sucht
+					dieselben Fotos in deiner Immich-Bibliothek (gleiche Aufnahmezeit, sonst gleicher Dateiname) und übernimmt nur deren Ort. Die Bilder selbst bleiben
+					unverändert.
+				</p>
+				<form method="POST" action="?/immichGeo" use:enhance={() => { busy = true; return async ({ update }) => { await update(); busy = false; }; }}>
+					<button class="btn primary" type="submit" disabled={busy}>{busy ? 'Suche in Immich …' : 'Orte aus Immich nachtragen'}</button>
+				</form>
+			{/if}
+		</section>
+	{/if}
+
 	{#if s.hiddenMonths || s.withoutLocation}
 		<p class="muted small note">
 			{#if s.hiddenMonths}{s.hiddenMonths} {s.hiddenMonths === 1 ? 'Monat ist' : 'Monate sind'} noch verdeckt und fehlen auf der Karte, bis du dort hochlädst.{/if}
-			{#if s.withoutLocation}{s.withoutLocation} {s.withoutLocation === 1 ? 'Bild hat' : 'Bilder haben'} keinen Aufnahmeort.{/if}
+			{#if s.withoutLocation}{s.withoutLocation} {s.withoutLocation === 1 ? 'Bild hat' : 'Bilder haben'} keinen Aufnahmeort (alle sichtbaren Bilder des Jahres, auch Extras und die der anderen).{/if}
 		</p>
 	{/if}
 </div>
@@ -96,6 +131,26 @@
 		margin: 0;
 	}
 	.note {
+		margin: 0;
+	}
+	.year-switch {
+		display: flex;
+		align-items: center;
+		gap: 12px;
+	}
+	.year {
+		font-size: 22px;
+		font-weight: 700;
+		min-width: 3.5ch;
+		text-align: center;
+	}
+	.geo {
+		display: flex;
+		flex-direction: column;
+		gap: 10px;
+	}
+	.geo h2,
+	.geo p {
 		margin: 0;
 	}
 </style>
