@@ -97,7 +97,7 @@ export function saveKey(userId: string, key: string) {
 	const keyEnc = encrypt(key);
 	db.insert(schema.immichKeys)
 		.values({ userId, keyEnc, createdAt: new Date() })
-		.onConflictDoUpdate({ target: schema.immichKeys.userId, set: { keyEnc, createdAt: new Date() } })
+		.onConflictDoUpdate({ target: schema.immichKeys.userId, set: { keyEnc, createdAt: new Date(), immichUserId: null } })
 		.run();
 }
 
@@ -110,14 +110,18 @@ export function removeKey(userId: string) {
 const JSON_MAX = 4 * 1024 * 1024;
 const THUMB_MAX = 8 * 1024 * 1024;
 
-async function request(key: string, p: string, init: { method?: string; body?: unknown; maxBytes: number; timeoutMs?: number; notFound?: string }) {
+async function request(
+	key: string,
+	p: string,
+	init: { method?: string; body?: unknown; form?: FormData; maxBytes: number; timeoutMs?: number; notFound?: string }
+) {
 	if (!immichBase) throw new ImmichError('Immich ist nicht eingerichtet.');
 	let res: Response;
 	try {
 		res = await fetch(immichBase + p, {
 			method: init.method ?? 'GET',
 			headers: { 'x-api-key': key, accept: '*/*', ...(init.body ? { 'content-type': 'application/json' } : {}) },
-			body: init.body ? JSON.stringify(init.body) : undefined,
+			body: init.form ?? (init.body ? JSON.stringify(init.body) : undefined),
 			redirect: 'manual',
 			signal: AbortSignal.timeout(init.timeoutMs ?? 15_000)
 		});
@@ -128,6 +132,7 @@ async function request(key: string, p: string, init: { method?: string; body?: u
 	if (res.status === 403) throw new ImmichError('Dem Immich-Schlüssel fehlt eine Berechtigung (siehe Einstellungen).');
 	if (res.status === 404 || (res.status === 400 && init.notFound))
 		throw new ImmichError(init.notFound ?? 'Unter IMMICH_URL antwortet kein Immich-Server.', init.notFound ? 404 : 502);
+	if (res.status === 204) return { buf: Buffer.alloc(0), type: '' };
 	if (!res.ok || !res.body) throw new ImmichError(`Immich antwortet mit einem Fehler (${res.status}).`);
 	const declared = Number(res.headers.get('content-length') ?? 0);
 	if (declared > init.maxBytes) throw new ImmichError('Die Antwort von Immich ist zu groß.');
@@ -240,7 +245,7 @@ function immichMeta(info: Record<string, unknown>) {
 }
 
 /** Original herunterladen – als File für die normale Upload-Verarbeitung (Format prüft storePhoto) */
-export async function original(key: string, id: string): Promise<{ file: File; meta: ReturnType<typeof immichMeta> }> {
+export async function original(key: string, id: string): Promise<{ file: File; meta: ReturnType<typeof immichMeta>; assetId: string }> {
 	if (!isAssetId(id)) throw new ImmichError('Ungültige Bild-ID.');
 	const info = await json(key, `/api/assets/${id}`, undefined, GONE);
 	if (!isObj(info) || typeof info.id !== 'string' || info.id.toLowerCase() !== id.toLowerCase())
@@ -255,7 +260,7 @@ export async function original(key: string, id: string): Promise<{ file: File; m
 		if (e instanceof ImmichError && e.message.includes('zu groß')) throw new ImmichError(`„${name}“ ist größer als ${config.maxUploadMb} MB.`);
 		throw e;
 	});
-	return { file: new File([new Uint8Array(buf)], name), meta: immichMeta(info) };
+	return { file: new File([new Uint8Array(buf)], name), meta: immichMeta(info), assetId: id.toLowerCase() };
 }
 
 /** Schlüssel beim Speichern prüfen – eine Mini-Suche braucht nur asset.read */
@@ -279,15 +284,16 @@ const wallTime = (d: Date) => {
 const stem = (n: string) => n.toLowerCase().replace(/\.[a-z0-9]+$/, '').replace(/\.(heic|heif)$/, '');
 const searchItems = (r: unknown) => (isObj(r) && isObj(r.assets) && Array.isArray(r.assets.items) ? r.assets.items : []);
 
-export type GeoMatch = { lat: number; lng: number } | 'none' | 'ambiguous' | 'nolocation';
-
 /**
- * Passendes Foto in Immich finden und dessen Ort liefern.
+ * Dasselbe Foto in Immich finden.
  * 1. gleiche Aufnahmezeit (Sekunde, Ortszeit), bei mehreren Treffern Dateiname bzw. Bildgröße als Entscheidung
  * 2. ohne Aufnahmezeit: gleicher Dateiname, nur wenn eindeutig
  * Nie raten: mehrere gleich gute Treffer → 'ambiguous'.
  */
-export async function findLocation(key: string, photo: { takenAt: Date | null; name: string; width: number; height: number }): Promise<GeoMatch> {
+export async function findAsset(
+	key: string,
+	photo: { takenAt: Date | null; name: string; width: number; height: number }
+): Promise<{ id: string; meta: ReturnType<typeof immichMeta> } | 'none' | 'ambiguous'> {
 	let candidates: { id: string; name: string }[] = [];
 	if (photo.takenAt) {
 		const t = photo.takenAt.getTime();
@@ -332,6 +338,93 @@ export async function findLocation(key: string, photo: { takenAt: Date | null; n
 		if (bySize.length) best = bySize;
 	}
 	if (best.length !== 1) return best.length ? 'ambiguous' : 'none';
-	const { lat, lng } = best[0].meta;
-	return lat !== null && lng !== null ? { lat, lng } : 'nolocation';
+	return { id: best[0].id, meta: best[0].meta };
+}
+
+export type GeoMatch = { lat: number; lng: number } | 'none' | 'ambiguous' | 'nolocation';
+
+/** Ort für ein vorhandenes Bild aus dem passenden Immich-Foto */
+export async function findLocation(key: string, photo: { takenAt: Date | null; name: string; width: number; height: number }): Promise<GeoMatch> {
+	const m = await findAsset(key, photo);
+	if (typeof m === 'string') return m;
+	return m.meta.lat !== null && m.meta.lng !== null ? { lat: m.meta.lat, lng: m.meta.lng } : 'nolocation';
+}
+
+// ---------- Album „Unsere gemeinsamen Jahre“ ----------
+
+/** JSON-Aufruf mit beliebiger Methode (Antwort darf leer sein) */
+async function call(key: string, method: 'GET' | 'POST' | 'PUT' | 'DELETE', p: string, body?: unknown, notFound?: string): Promise<unknown> {
+	const { buf, type } = await request(key, p, { method, body, maxBytes: JSON_MAX, notFound });
+	if (!buf.length) return null;
+	if (!type.includes('json')) throw new ImmichError('Unter IMMICH_URL antwortet kein Immich-Server.');
+	try {
+		return JSON.parse(buf.toString('utf8'));
+	} catch {
+		throw new ImmichError('Unter IMMICH_URL antwortet kein Immich-Server.');
+	}
+}
+
+export const ALBUM_GONE = 'Das Album gibt es in Immich nicht mehr.';
+
+/** Eigene Immich-Benutzer-ID (braucht user.read) */
+export async function immichUserId(key: string) {
+	const r = await call(key, 'GET', '/api/users/me');
+	if (!isObj(r) || !isAssetId(r.id)) throw new ImmichError('Unerwartete Antwort von Immich.');
+	return (r.id as string).toLowerCase();
+}
+
+export async function createAlbum(key: string, name: string, description: string) {
+	const r = await call(key, 'POST', '/api/albums', { albumName: name, description });
+	if (!isObj(r) || !isAssetId(r.id)) throw new ImmichError('Unerwartete Antwort von Immich.');
+	return (r.id as string).toLowerCase();
+}
+
+/** Immich-Benutzer-IDs, die das Album sehen (Besitzer + geteilte) */
+export async function albumUsers(key: string, albumId: string) {
+	const r = await call(key, 'GET', `/api/albums/${albumId}?withoutAssets=true`, undefined, ALBUM_GONE);
+	if (!isObj(r)) throw new ImmichError('Unerwartete Antwort von Immich.');
+	const ids = new Set<string>();
+	if (isObj(r.owner) && isAssetId(r.owner.id)) ids.add(r.owner.id.toLowerCase());
+	if (isAssetId(r.ownerId)) ids.add(r.ownerId.toLowerCase());
+	for (const u of Array.isArray(r.albumUsers) ? r.albumUsers : [])
+		if (isObj(u) && isObj(u.user) && isAssetId(u.user.id)) ids.add((u.user.id as string).toLowerCase());
+	return ids;
+}
+
+export async function shareAlbum(ownerKey: string, albumId: string, userId: string) {
+	await call(ownerKey, 'PUT', `/api/albums/${albumId}/users`, { albumUsers: [{ userId, role: 'editor' }] }, ALBUM_GONE);
+}
+
+/** Assets ins Album – gibt die IDs zurück, die jetzt drin sind (neu oder schon vorhanden) */
+export async function addToAlbum(key: string, albumId: string, ids: string[]) {
+	if (!ids.length) return new Set<string>();
+	const r = await call(key, 'PUT', `/api/albums/${albumId}/assets`, { ids }, ALBUM_GONE);
+	const ok = new Set<string>();
+	for (const x of Array.isArray(r) ? r : [])
+		if (isObj(x) && isAssetId(x.id) && (x.success === true || x.error === 'duplicate')) ok.add((x.id as string).toLowerCase());
+	return ok;
+}
+
+export async function removeFromAlbum(key: string, albumId: string, ids: string[]) {
+	if (ids.length) await call(key, 'DELETE', `/api/albums/${albumId}/assets`, { ids }, ALBUM_GONE);
+}
+
+/** Datei in die eigene Immich-Bibliothek hochladen (Immich erkennt Dubletten selbst) */
+export async function uploadAsset(key: string, file: { data: Buffer; name: string; takenAt: Date; deviceAssetId: string }) {
+	const form = new FormData();
+	form.append('assetData', new Blob([new Uint8Array(file.data)]), file.name);
+	form.append('deviceAssetId', file.deviceAssetId);
+	form.append('deviceId', 'unser-jahr');
+	form.append('fileCreatedAt', file.takenAt.toISOString());
+	form.append('fileModifiedAt', file.takenAt.toISOString());
+	form.append('filename', file.name);
+	const { buf } = await request(key, '/api/assets', { method: 'POST', form, maxBytes: JSON_MAX, timeoutMs: 120_000 });
+	let r: unknown;
+	try {
+		r = JSON.parse(buf.toString('utf8'));
+	} catch {
+		throw new ImmichError('Unerwartete Antwort von Immich.');
+	}
+	if (!isObj(r) || !isAssetId(r.id)) throw new ImmichError('Unerwartete Antwort von Immich.');
+	return (r.id as string).toLowerCase();
 }

@@ -50,10 +50,12 @@ export async function startImmichMock({ year }) {
 	const keys = {
 		'chris-key-0123456789abcdef': { owner: 'chris', perms: 'all' },
 		'sam-key-0123456789abcdef00': { owner: 'sam', perms: 'all' },
-		'noalbum-key-0123456789abcd': { owner: 'chris', perms: 'noalbum' }
+		'noalbum-key-0123456789abcd': { owner: 'chris', perms: 'noalbum' },
+		'readonly-key-0123456789abc': { owner: 'sam', perms: 'readonly' }
 	};
 
-	const mock = { mode: 'normal', requests: [], ids, album, assets, port: 0, base: '', server: null };
+	const userIds = { chris: uuid(), sam: uuid() };
+	const mock = { mode: 'normal', requests: [], ids, album, assets, albums: new Map(), uploads: [], userIds, port: 0, base: '', server: null };
 	const send = (res, status, body, type = 'application/json') => {
 		res.writeHead(status, { 'content-type': type });
 		res.end(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body));
@@ -61,12 +63,17 @@ export async function startImmichMock({ year }) {
 
 	mock.server = http.createServer(async (req, res) => {
 		const url = new URL(req.url, 'http://x');
-		let body = '';
-		for await (const c of req) body += c;
+		const chunks = [];
+		for await (const c of req) chunks.push(c);
+		const raw = Buffer.concat(chunks);
+		const isJson = (req.headers['content-type'] ?? '').includes('json');
+		const body = isJson ? raw.toString('utf8') : '';
 		const key = req.headers['x-api-key'];
 		mock.requests.push({ method: req.method, path: url.pathname, search: url.search, key, body: body ? JSON.parse(body) : null });
 		const k = keys[key];
 		if (!k) return send(res, 401, { message: 'Invalid API key' });
+		const deny = (perm) => (k.perms === 'readonly' && !['asset.read', 'asset.view', 'asset.download', 'album.read'].includes(perm) ? (send(res, 403, { message: `Missing required permission: ${perm}` }), true) : false);
+		const me = userIds[k.owner];
 
 		if (mock.mode === 'redirect') {
 			res.writeHead(302, { location: `${mock.base}/stolen?x=1` });
@@ -102,6 +109,62 @@ export async function startImmichMock({ year }) {
 			if (k.perms === 'noalbum') return send(res, 403, { message: 'Missing permission: album.read' });
 			return send(res, 200, [{ id: album, albumName: 'Urlaub', assetCount: 1 }, { id: 'kaputt', albumName: 'x' }]);
 		}
+		// ---------- Album-Endpunkte (gemeinsames Album) ----------
+		if (req.method === 'GET' && url.pathname === '/api/users/me') {
+			if (deny('user.read')) return;
+			return send(res, 200, { id: me, email: `${k.owner}@example.com`, name: k.owner });
+		}
+		if (req.method === 'POST' && url.pathname === '/api/assets') {
+			if (deny('asset.upload')) return;
+			const form = await new Response(raw, { headers: { 'content-type': req.headers['content-type'] } }).formData();
+			const file = form.get('assetData');
+			if (!(file instanceof Blob) || !form.get('deviceAssetId') || !form.get('deviceId') || !form.get('fileCreatedAt') || !form.get('fileModifiedAt'))
+				return send(res, 400, { message: 'missing fields' });
+			const buf = Buffer.from(await file.arrayBuffer());
+			const sum = crypto.createHash('sha1').update(buf).digest('hex');
+			const dup = [...assets.entries()].find(([, a]) => a.owner === k.owner && a.sha1 === sum);
+			if (dup) return send(res, 200, { id: dup[0], status: 'duplicate' });
+			const id = uuid();
+			assets.set(id, { owner: k.owner, type: 'IMAGE', name: file.name ?? 'upload.jpg', date: String(form.get('fileCreatedAt')), buf, sha1: sum, uploaded: true });
+			mock.uploads.push({ id, owner: k.owner, name: file.name, deviceAssetId: String(form.get('deviceAssetId')) });
+			return send(res, 201, { id, status: 'created' });
+		}
+		if (req.method === 'POST' && url.pathname === '/api/albums') {
+			if (deny('album.create')) return;
+			const q = JSON.parse(body);
+			const id = uuid();
+			mock.albums.set(id, { owner: k.owner, name: q.albumName, description: q.description, users: new Set(), assets: new Set() });
+			return send(res, 201, { id, albumName: q.albumName });
+		}
+		if ((m = /^\/api\/albums\/([^/]+)(\/users|\/assets)?$/.exec(url.pathname))) {
+			const al = mock.albums.get(m[1]);
+			const can = al && (al.owner === k.owner || al.users.has(me));
+			if (!can) return send(res, 400, { message: 'Not found or no album.read access' });
+			if (req.method === 'GET') return send(res, 200, { id: m[1], ownerId: userIds[al.owner], owner: { id: userIds[al.owner] }, albumUsers: [...al.users].map((u) => ({ user: { id: u }, role: 'editor' })) });
+			if (m[2] === '/users' && req.method === 'PUT') {
+				if (deny('albumUser.create')) return;
+				if (al.owner !== k.owner) return send(res, 403, { message: 'not owner' });
+				for (const u of JSON.parse(body).albumUsers) {
+					if (al.users.has(u.userId)) return send(res, 400, { message: 'User already added' });
+					al.users.add(u.userId);
+				}
+				return send(res, 200, { id: m[1] });
+			}
+			if (m[2] === '/assets' && req.method === 'PUT') {
+				if (deny('albumAsset.create')) return;
+				return send(res, 200, JSON.parse(body).ids.map((id) => {
+					const a = assets.get(id);
+					if (!a || a.owner !== k.owner) return { id, success: false, error: 'no_permission' };
+					if (al.assets.has(id)) return { id, success: false, error: 'duplicate' };
+					al.assets.add(id);
+					return { id, success: true };
+				}));
+			}
+			if (m[2] === '/assets' && req.method === 'DELETE') {
+				if (deny('albumAsset.delete')) return;
+				return send(res, 200, JSON.parse(body).ids.map((id) => ({ id, success: al.assets.delete(id) })));
+			}
+		}
 		if ((m = /^\/api\/assets\/([^/]+)(\/thumbnail|\/original)?$/.exec(url.pathname))) {
 			const a = assets.get(m[1]);
 			if (!a || a.owner !== k.owner) return send(res, 404, { message: 'Not found' });
@@ -127,4 +190,4 @@ export async function startImmichMock({ year }) {
 	return mock;
 }
 
-export const KEYS = { chris: 'chris-key-0123456789abcdef', sam: 'sam-key-0123456789abcdef00', noalbum: 'noalbum-key-0123456789abcd' };
+export const KEYS = { chris: 'chris-key-0123456789abcdef', sam: 'sam-key-0123456789abcdef00', noalbum: 'noalbum-key-0123456789abcd', readonly: 'readonly-key-0123456789abc' };

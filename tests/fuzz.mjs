@@ -126,6 +126,7 @@ try {
 		'/g/{gid}/{y}/bilderrahmen/vorschau/{pid}',
 		'/g/{gid}/{y}/kalender/ausschnitte',
 		'/g/{gid}/{y}/lieblingsbild',
+		'/g/{gid}/{y}/export',
 		'/g/{gid}/settings',
 		'/api/health',
 		'/api/photos/{pid}/{x}',
@@ -147,8 +148,8 @@ try {
 		'/invite/{x}': ['register', ['name', 'email', 'password']],
 		'/groups': ['create', ['name']],
 		'/settings': [
-			['notifyPrefs', 'createToken', 'deleteToken', 'addChannel', 'toggleChannel', 'deleteChannel', 'testChannel', 'profile', 'password', 'immichSave'],
-			['name', 'id', 'type', 'url', 'topic', 'token', 'secret', 'accent', 'current', 'password', 'repeat', 'channelId', 'reminder', 'uploads', 'key']
+			['notifyPrefs', 'createToken', 'deleteToken', 'addChannel', 'toggleChannel', 'deleteChannel', 'testChannel', 'profile', 'password', 'immichSave', 'albumEnable', 'albumSync', 'albumDisable', 'logoutOthers'],
+			['name', 'id', 'type', 'url', 'topic', 'token', 'secret', 'accent', 'current', 'password', 'repeat', 'channelId', 'reminder', 'uploads', 'key', 'groupId']
 		],
 		'/g/{gid}/settings': [
 			['rename', 'setPrompts', 'invite', 'setRole', 'restore', 'purge', 'resetLink', 'revoke'],

@@ -271,6 +271,8 @@ export const immichKeys = sqliteTable('immich_keys', {
 		.primaryKey()
 		.references(() => users.id, { onDelete: 'cascade' }),
 	keyEnc: text('key_enc').notNull(),
+	/** eigene Immich-Benutzer-ID (für das Teilen des gemeinsamen Albums) */
+	immichUserId: text('immich_user_id'),
 	createdAt: ts('created_at').notNull()
 });
 
@@ -292,3 +294,46 @@ export const favorites = sqliteTable(
 	},
 	(t) => [primaryKey({ columns: [t.groupId, t.userId, t.year] })]
 );
+
+/** Gemeinsames Immich-Album „Unsere gemeinsamen Jahre“ – eins pro Gruppe, angelegt mit dem Schlüssel von owner */
+export const immichAlbums = sqliteTable('immich_albums', {
+	groupId: text('group_id')
+		.primaryKey()
+		.references(() => groups.id, { onDelete: 'cascade' }),
+	albumId: text('album_id').notNull(),
+	ownerUserId: text('owner_user_id')
+		.notNull()
+		.references(() => users.id, { onDelete: 'cascade' }),
+	createdAt: ts('created_at').notNull()
+});
+
+/** Wer seine Bilder automatisch ins Gruppen-Album gibt (+ Stand des letzten Abgleichs) */
+export const immichAlbumMembers = sqliteTable(
+	'immich_album_members',
+	{
+		groupId: text('group_id')
+			.notNull()
+			.references(() => groups.id, { onDelete: 'cascade' }),
+		userId: text('user_id')
+			.notNull()
+			.references(() => users.id, { onDelete: 'cascade' }),
+		enabledAt: ts('enabled_at').notNull(),
+		/** im Album freigegeben (bei Nicht-Besitzer) */
+		sharedAt: ts('shared_at'),
+		lastSyncAt: ts('last_sync_at'),
+		lastError: text('last_error')
+	},
+	(t) => [primaryKey({ columns: [t.groupId, t.userId] })]
+);
+
+/** Zuordnung Foto → Immich-Asset (aus Immich übernommen, gefunden oder hochgeladen) und ob es im Album ist */
+export const photoImmich = sqliteTable('photo_immich', {
+	photoId: text('photo_id')
+		.primaryKey()
+		.references(() => photos.id, { onDelete: 'cascade' }),
+	userId: text('user_id')
+		.notNull()
+		.references(() => users.id, { onDelete: 'cascade' }),
+	assetId: text('asset_id').notNull(),
+	inAlbum: text('in_album')
+});

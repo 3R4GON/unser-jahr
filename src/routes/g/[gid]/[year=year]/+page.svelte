@@ -78,6 +78,7 @@
 				<a class="btn" href={`/g/${data.group.id}/${data.year}/kalender`}><Icon name="calendar" size={18} />Wandkalender</a>
 				<a class="btn" href={`/g/${data.group.id}/${data.year}/bilderrahmen`}><Icon name="image" size={18} />Bilderrahmen</a>
 				<a class="btn" href={`/g/${data.group.id}/${data.year}/pdf`} download data-sveltekit-reload><Icon name="download" size={18} />PDF</a>
+				<a class="btn" href={`/g/${data.group.id}/${data.year}/export`} download data-sveltekit-reload><Icon name="download" size={18} />ZIP</a>
 			</div>
 		{/if}
 	</header>

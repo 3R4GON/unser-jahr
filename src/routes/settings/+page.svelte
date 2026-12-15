@@ -3,11 +3,19 @@
 	import { enhance } from '$app/forms';
 	import { refreshAll } from '$app/navigation';
 	import Icon from '#lib/Icon.svelte';
+	import { invalidateAll } from '$app/navigation';
 	import { ACCENTS } from '#lib/months.ts';
 	import { install, isIos, promptInstall } from '#lib/install.svelte.ts';
 	let { data, form } = $props();
 	const user = $derived(data.user!);
 	const f = $derived(form as Record<string, any> | null);
+	// Fortschritt des Album-Abgleichs: Seite alle 3 s aktualisieren, solange er läuft
+	$effect(() => {
+		const busy = data.immich?.albums?.some((a) => a.running);
+		if (!busy) return;
+		const t = setTimeout(() => invalidateAll(), 3000);
+		return () => clearTimeout(t);
+	});
 	const fmtDate = (d: Date | string) => new Date(d).toLocaleString('de-DE', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 
 	const TYPE_LABEL: Record<string, string> = {
@@ -297,6 +305,50 @@
 				</p>
 				<button class="btn primary" type="submit">{data.immich.connected ? 'Schlüssel ersetzen' : 'Verbinden'}</button>
 			</form>
+
+			{#if data.immich.albums.length}
+				<h3 id="album-h">Gemeinsames Album „{data.albumName}“</h3>
+				<p class="muted small">
+					Alle Monatsbilder einer Gruppe – über alle Jahre – in einem Immich-Album, das ihr beide seht. Jede Person fügt ihre eigenen Bilder mit ihrem
+					Schlüssel hinzu. Fotos vom Handy sucht Unser Jahr zuerst in deiner Bibliothek und lädt nur hoch, was es dort nicht findet. Neue Bilder kommen
+					automatisch dazu, Bilder im Papierkorb wieder raus. Dafür braucht der Schlüssel zusätzlich <code>album.create</code>, <code>album.read</code>,
+					<code>albumAsset.create</code>, <code>albumAsset.delete</code>, <code>albumUser.create</code>, <code>asset.upload</code> und <code>user.read</code>.
+				</p>
+				{#if f?.albumError}<p class="error" role="alert">{f.albumError}</p>{/if}
+				<ul class="albums">
+					{#each data.immich.albums as a (a.id)}
+						<li class="stack">
+							<strong>{a.name}</strong>
+							{#if a.enabled}
+								<p class="muted small" role="status">
+									{#if a.running}Abgleich läuft …{:else}{a.inAlbum} von {a.total} deiner Bilder im Album{/if}
+									{#if a.album && !a.album.mine} · angelegt von {a.album.owner}{/if}
+									{#if a.lastSyncAt && !a.running} · zuletzt {new Date(a.lastSyncAt).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' })}{/if}
+								</p>
+								{#if a.lastError && !a.running}<p class="error small">{a.lastError}</p>{/if}
+								<div class="row">
+									<form method="POST" action="?/albumSync" use:enhance>
+										<input type="hidden" name="groupId" value={a.id} />
+										<button class="btn" type="submit" disabled={a.running}>Jetzt abgleichen</button>
+									</form>
+									<form method="POST" action="?/albumDisable" use:enhance>
+										<input type="hidden" name="groupId" value={a.id} />
+										<button class="btn" type="submit">Nicht mehr automatisch</button>
+									</form>
+								</div>
+							{:else}
+								<p class="muted small">
+									{a.album ? `${a.album.owner === 'dir' ? 'Du hast' : `${a.album.owner} hat`} das Album angelegt – deine Bilder fehlen noch.` : 'Noch kein Album.'}
+								</p>
+								<form method="POST" action="?/albumEnable" use:enhance>
+									<input type="hidden" name="groupId" value={a.id} />
+									<button class="btn primary" type="submit">{a.album ? 'Meine Bilder hinzufügen' : 'Album anlegen'}</button>
+								</form>
+							{/if}
+						</li>
+					{/each}
+				</ul>
+			{/if}
 		</section>
 	{/if}
 
@@ -311,6 +363,26 @@
 			<p class="muted">Tippe in Safari auf <strong>Teilen</strong> und dann auf <strong>Zum Home-Bildschirm</strong>. Danach funktionieren auch Push-Benachrichtigungen.</p>
 		{:else}
 			<p class="muted">Im Browsermenü findest du „App installieren“ bzw. „Zum Startbildschirm hinzufügen“. Das geht nur über HTTPS.</p>
+		{/if}
+	</section>
+
+	<section class="card stack" aria-labelledby="export-h">
+		<h2 id="export-h">Deine Daten exportieren</h2>
+		<p class="muted">
+			Ein ZIP pro Jahr: alle Bilder, die du sehen darfst, als unveränderte Originale nach Monaten sortiert – dazu <code>daten.json</code> mit Titeln,
+			Notizen, Fragen, Kommentaren, Orten und Lieblingsbildern. Lesbar auch ohne Unser Jahr.
+		</p>
+		{#if data.exports.length}
+			<ul class="exports">
+				{#each data.exports as x (`${x.groupId}-${x.year}`)}
+					<li>
+						<span>{x.group} · {x.year}</span>
+						<a class="btn" href={`/g/${x.groupId}/${x.year}/export`} download data-sveltekit-reload><Icon name="download" size={18} />ZIP</a>
+					</li>
+				{/each}
+			</ul>
+		{:else}
+			<p class="muted">Noch keine Bilder.</p>
 		{/if}
 	</section>
 
@@ -572,6 +644,31 @@
 		display: flex;
 		flex-wrap: wrap;
 		gap: 8px 20px;
+		margin: 0;
+	}
+	.exports {
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+	.exports li {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 12px;
+	}
+	.albums {
+		display: flex;
+		flex-direction: column;
+		gap: 16px;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+	.albums p {
 		margin: 0;
 	}
 </style>

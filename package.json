@@ -8,7 +8,7 @@
 		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
 		"db:generate": "drizzle-kit generate",
 		"start": "node build",
-		"test": "npm run build && node tests/e2e.mjs && node tests/notify.mjs && node tests/review.mjs && node tests/manage.mjs && node tests/couples.mjs && node tests/favorites.mjs && node tests/pentest-map.mjs && node tests/pentest-ha.mjs && node tests/pentest-crop.mjs && node tests/pentest-immich.mjs && node tests/pentest-lehren.mjs && node tests/fuzz.mjs",
+		"test": "npm run build && node tests/e2e.mjs && node tests/notify.mjs && node tests/review.mjs && node tests/manage.mjs && node tests/couples.mjs && node tests/favorites.mjs && node tests/export.mjs && node tests/immich-album.mjs && node tests/pentest-map.mjs && node tests/pentest-ha.mjs && node tests/pentest-crop.mjs && node tests/pentest-immich.mjs && node tests/pentest-lehren.mjs && node tests/fuzz.mjs",
 		"test:ui": "npm run build && node tests/ui.mjs",
 		"test:ha": "npm run build && cd homeassistant && python -m pytest -q"
 	},
@@ -38,6 +38,7 @@
 		"better-sqlite3": "^13.2.0",
 		"drizzle-orm": "^0.45.4",
 		"exifr": "^7.1.3",
+		"fflate": "^0.8.3",
 		"fontkit": "^3.0.0",
 		"heic-convert": "^2.1.0",
 		"leaflet": "^1.9.4",

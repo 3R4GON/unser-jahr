@@ -59,6 +59,10 @@ Unter **Jahr → Wandkalender** entsteht aus den Monatsbildern ein Kalender-PDF 
 - Letzter Schritt vor dem PDF: **Bildausschnitte prüfen** – alle Bilder (Deckblatt und Monate) erscheinen als Vorschau im exakten Seitenformat; pro Bild lässt sich der Ausschnitt verschieben/zoomen oder auf „Automatisch“ zurücksetzen. Gespeichert wird pro Person, Bild und Seitenverhältnis – Bilderrahmen-Ausschnitte bleiben unberührt
 - Höchstens 3 Kalender pro Minute und Person, 2 gleichzeitig auf dem Server
 
+## Datenexport (ZIP)
+
+Unter **Konto → Deine Daten exportieren** (oder auf der Jahresseite **ZIP**) gibt es pro Gruppe und Jahr ein ZIP: alle Bilder, die du sehen darfst, als unveränderte Originale (mit Ort und Aufnahmedatum), sortiert in Ordner `01 Januar` … `12 Dezember`, benannt nach Person und Titel. Dazu `daten.json` mit Titeln, Notizen, Fragen des Monats, Kommentaren, Reaktionen, Orten und Lieblingsbildern – lesbar ohne Unser Jahr. Verdeckte Monate fehlen, wie in der App.
+
 ## Lieblingsbild des Jahres
 
 Ab dem **30. Dezember** erscheint auf der Jahresseite die Karte **Lieblingsbild {Jahr}** (danach bleibt sie, auch für vergangene Jahre).
@@ -76,6 +80,7 @@ Mit `IMMICH_URL` (siehe [Betrieb](betrieb.md#konfiguration)) lassen sich Bilder 
 - **Auswählen:** Auf der Monatsseite **Hauptbild aus Immich** bzw. **Extras aus Immich**. Vorausgewählt sind die Fotos mit Aufnahmedatum im Monat. Unter **Alle Bilder** gibt es die ganze Bibliothek (neueste zuerst, „Mehr laden“) – für Bilder, die durch Kopieren ein falsches Datum bekommen haben. Filter: nur Favoriten, ein Album. Das Bild landet immer im Monat der Seite, egal welches Datum es in Immich hat.
 - **Mischen:** Hauptbild aus Immich und Extras vom Handy (oder umgekehrt) geht, insgesamt höchstens 3 Extras. Die Auswahl übersteht wie gewohnt einen Neustart der App.
 - **Orte nachtragen:** Auf der **Karte** gibt es „Orte aus Immich nachtragen“: Für eigene Bilder ohne Ort (Android entfernt ihn beim Hochladen über den Browser) sucht Unser Jahr dasselbe Foto in Immich – gleiche Aufnahmezeit auf die Sekunde, sonst gleicher Dateiname – und übernimmt nur den Ort. Bei mehreren gleich guten Treffern wird nichts geraten.
+- **Gemeinsames Album „Unsere gemeinsamen Jahre“:** Unter **Konto → Immich** pro Gruppe einschalten. Die erste Person legt das Album in ihrem Immich an, wer danach „Meine Bilder hinzufügen“ wählt, bekommt es freigegeben. Jede Person fügt ihre eigenen Haupt- und Extrabilder mit ihrem eigenen Schlüssel hinzu – über alle Jahre, neue Bilder automatisch nach dem Hochladen. Aus Immich übernommene Bilder werden direkt verwendet, Handy-Bilder zuerst in der eigenen Bibliothek gesucht (Aufnahmezeit, Dateiname, Größe) und nur hochgeladen, wenn sie dort fehlen. Bilder im Papierkorb verschwinden aus dem Album (das Foto in Immich bleibt), wiederhergestellte kommen zurück; ein in Immich gelöschtes Album wird neu angelegt. Zusätzliche Rechte: `album.create`, `album.read`, `albumAsset.create`, `albumAsset.delete`, `albumUser.create`, `asset.upload`, `user.read`.
 - **Technik & Sicherheit:** Unser Jahr holt das Original selbst von Immich – das Handy lädt nichts hoch. Es wird kopiert, Löschen in Immich ändert nichts. Der Schlüssel liegt AES-verschlüsselt in der Datenbank (Schlüsseldatei `data/db/secret.key`) und wird nie wieder angezeigt; Immich-Adresse, IDs und Antworten (Typ, Größe, Format) werden geprüft, Weiterleitungen nicht verfolgt. Videos werden nicht übernommen.
 
 ## Reaktionen & Kommentare

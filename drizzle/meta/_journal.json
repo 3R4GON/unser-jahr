@@ -57,6 +57,13 @@
       "when": 1797259185502,
       "tag": "0007_rescan_xmp_geo",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1797333264176,
+      "tag": "0008_immich_album",
+      "breakpoints": true
     }
   ]
 }

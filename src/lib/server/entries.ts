@@ -5,6 +5,7 @@ import { db, schema } from './db';
 import { config } from './config';
 import { newId } from './auth';
 import { VARIANTS, absolutePath, derivedRel, type Variant } from './photos';
+import { queueAlbumRemoval, queueAlbumSync } from './immich-album';
 
 type Entry = typeof schema.entries.$inferSelect;
 type Photo = typeof schema.photos.$inferSelect;
@@ -47,6 +48,8 @@ export async function trashEntry(entryId: string, opts: { removedBy: string | nu
 	const photos = db.select().from(schema.photos).where(eq(schema.photos.entryId, entryId)).all();
 	const reactions = db.select().from(schema.reactions).where(eq(schema.reactions.entryId, entryId)).all();
 	const comments = db.select().from(schema.comments).where(eq(schema.comments.entryId, entryId)).all();
+	// aus dem gemeinsamen Immich-Album nehmen, solange die Zuordnung noch existiert
+	queueAlbumRemoval(photos.map((p) => p.id));
 	const id = newId();
 	const folder = path.join('trash', id);
 
@@ -159,6 +162,7 @@ export async function restoreEntry(trashId: string, groupId: string, restoredBy:
 			.run();
 	});
 	await fs.rm(absolutePath(t.folder), { recursive: true, force: true });
+	void queueAlbumSync(groupId, t.userId);
 	return { ok: true };
 }
 

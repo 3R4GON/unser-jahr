@@ -13,6 +13,7 @@ import { config } from '#lib/server/config.ts';
 import { promptFor } from '#lib/server/prompts.ts';
 import { queueUploadNotice } from '#lib/server/couple-notify.ts';
 import { ImmichError, hasKey, immichEnabled, isAssetId, keyOf, original } from '#lib/server/immich.ts';
+import { queueAlbumSync, rememberImmichAsset } from '#lib/server/immich-album.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 const MAX_EXTRAS = 3;
@@ -67,7 +68,7 @@ export const actions: Actions = {
 		const immichMain = str(fd, 'immichMain', 64);
 		const immichExtras = fd.getAll('immichExtras').map((x) => (typeof x === 'string' ? x : ''));
 		// Ort/Datum aus Immich als Ersatz, falls sie nicht in der Datei stehen
-		const immichMeta = new Map<File, { lat: number | null; lng: number | null; takenAt: Date | null }>();
+		const immichMeta = new Map<File, { lat: number | null; lng: number | null; takenAt: Date | null; assetId: string }>();
 		const hasMain = main instanceof File && main.size > 0;
 		if ((immichMain && (hasMain || !isAssetId(immichMain))) || !immichExtras.every(isAssetId) || immichExtras.length > MAX_EXTRAS)
 			return fail(400, { error: 'Ungültige Auswahl aus Immich.', title, note });
@@ -80,12 +81,12 @@ export const actions: Actions = {
 				if (immichMain) {
 					const o = await original(key, immichMain);
 					main = o.file;
-					immichMeta.set(o.file, o.meta);
+					immichMeta.set(o.file, { ...o.meta, assetId: o.assetId });
 				}
 				for (const id of immichExtras) {
 					const o = await original(key, id);
 					extras.push(o.file);
-					immichMeta.set(o.file, o.meta);
+					immichMeta.set(o.file, { ...o.meta, assetId: o.assetId });
 				}
 			} catch (e) {
 				if (e instanceof ImmichError) return fail(e.status === 404 ? 400 : 502, { error: e.message, title, note });
@@ -139,6 +140,12 @@ export const actions: Actions = {
 			throw e;
 		}
 		queueUploadNotice(group.id, me.id, year, month);
+		// Immich: übernommene Fotos merken, gemeinsames Album im Hintergrund ergänzen
+		[main, ...extras].forEach((f, i) => {
+			const assetId = immichMeta.get(f)?.assetId;
+			if (assetId) rememberImmichAsset(stored[i].id, me.id, assetId);
+		});
+		void queueAlbumSync(group.id, me.id);
 		return { uploaded: true };
 	},
 

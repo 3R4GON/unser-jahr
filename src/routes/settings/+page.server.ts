@@ -1,5 +1,5 @@
 import { fail, redirect } from '@sveltejs/kit';
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, desc, eq } from 'drizzle-orm';
 import { db, schema } from '#lib/server/db/index.ts';
 import { destroySession, endOtherSessions, hashPassword, newId, validatePassword, verifyPassword } from '#lib/server/auth.ts';
 import { deleteEntriesPermanently, deleteGroupFiles, deleteUserTrash } from '#lib/server/entries.ts';
@@ -19,6 +19,8 @@ import { recordAttempt, tooManyAttempts } from '#lib/server/ratelimit.ts';
 import { MAX_TOKENS, createToken, deleteToken, listTokens } from '#lib/server/api-tokens.ts';
 import { ImmichError, hasKey, immichBase, looksLikeKey, removeKey, saveKey, verifyKey } from '#lib/server/immich.ts';
 import { APP } from '#lib/server/version.ts';
+import { requireGroup } from '#lib/server/access.ts';
+import { ALBUM_NAME, albumStatus, disableAlbum, enableAlbum, queueAlbumSync } from '#lib/server/immich-album.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = ({ locals, url }) => {
@@ -57,7 +59,33 @@ export const load: PageServerLoad = ({ locals, url }) => {
 		reminder: { daysBefore: config.reminders.daysBefore, hour: config.reminders.hour },
 		// Version nur für Angemeldete (nicht im öffentlichen JS-Bundle)
 		about: APP,
-		immich: immichBase ? { url: immichBase, connected: hasKey(locals.user!.id) } : null
+		albumName: ALBUM_NAME,
+		// Export: alle Gruppen mit Jahren, in denen es Einträge gibt
+		exports: db
+			.selectDistinct({ groupId: schema.groups.id, group: schema.groups.name, year: schema.entries.year })
+			.from(schema.memberships)
+			.innerJoin(schema.groups, eq(schema.groups.id, schema.memberships.groupId))
+			.innerJoin(schema.entries, eq(schema.entries.groupId, schema.groups.id))
+			.where(eq(schema.memberships.userId, locals.user!.id))
+			.orderBy(asc(schema.groups.name), desc(schema.entries.year))
+			.all(),
+		immich: immichBase
+			? {
+					url: immichBase,
+					connected: hasKey(locals.user!.id),
+					// gemeinsames Album je Gruppe
+					albums: hasKey(locals.user!.id)
+						? db
+								.select({ id: schema.groups.id, name: schema.groups.name })
+								.from(schema.memberships)
+								.innerJoin(schema.groups, eq(schema.groups.id, schema.memberships.groupId))
+								.where(eq(schema.memberships.userId, locals.user!.id))
+								.orderBy(asc(schema.groups.name))
+								.all()
+								.map((g) => ({ ...g, ...albumStatus(g.id, locals.user!.id) }))
+						: []
+				}
+			: null
 	};
 };
 
@@ -109,6 +137,32 @@ export const actions: Actions = {
 	immichRemove: async ({ locals }) => {
 		removeKey(locals.user!.id);
 		return { immichRemoved: true };
+	},
+	albumEnable: async ({ request, locals }) => {
+		const me = locals.user!;
+		const { group } = requireGroup(str(await request.formData(), 'groupId', 64), me);
+		if (!immichBase || !hasKey(me.id)) return fail(400, { albumError: 'Bitte zuerst mit Immich verbinden.' });
+		const rl = `album:${me.id}`;
+		if (tooManyAttempts(rl, 20, 10 * 60_000)) return fail(429, { albumError: 'Bitte ein paar Minuten warten.' });
+		recordAttempt(rl);
+		// läuft im Hintergrund weiter; die Seite zeigt den Fortschritt
+		void enableAlbum(group.id, me.id);
+		return { albumStarted: group.id };
+	},
+	albumSync: async ({ request, locals }) => {
+		const me = locals.user!;
+		const { group } = requireGroup(str(await request.formData(), 'groupId', 64), me);
+		const rl = `album:${me.id}`;
+		if (tooManyAttempts(rl, 20, 10 * 60_000)) return fail(429, { albumError: 'Bitte ein paar Minuten warten.' });
+		recordAttempt(rl);
+		void queueAlbumSync(group.id, me.id);
+		return { albumStarted: group.id };
+	},
+	albumDisable: async ({ request, locals }) => {
+		const me = locals.user!;
+		const { group } = requireGroup(str(await request.formData(), 'groupId', 64), me);
+		disableAlbum(group.id, me.id);
+		return { albumStopped: group.id };
 	},
 	deleteAccount: async ({ request, locals, cookies }) => {
 		const me = locals.user!;
