@@ -291,6 +291,17 @@ try {
 		eq(hits('/ntfy/').length, n);
 		s.stop();
 	});
+	console.log('\nE-Mail-Adresse ändern');
+	await t.test('alte Adresse bekommt einen Hinweis, die neue nicht', async () => {
+		const n = mails.length;
+		const r = await kim.action('/settings?/email', { email: 'kim.neu@example.com', password: 'geheimgeheim3' });
+		eq(r.type, 'success', r.data);
+		for (let i = 0; i < 40 && mails.length === n; i++) await new Promise((res) => setTimeout(res, 100));
+		const fresh = mails.slice(n);
+		eq(fresh.length, 1, JSON.stringify(fresh.map((m) => m.to)));
+		eq(fresh[0].to[0], 'kim@example.com');
+		assert(/kim\.neu@example\.com/.test(fresh[0].raw), 'neue Adresse fehlt im Hinweis');
+	});
 } finally {
 	const failed = t.summary();
 	if (failed) console.log('\n--- Server-Log ---\n' + srv.log.slice(-3000));

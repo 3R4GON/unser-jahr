@@ -16,7 +16,7 @@ Kurzfassung der Installation: [README](../README.md). Hier stehen alle Einstellu
 3. Scopes: `openid`, `profile`, `email`
 4. In `docker-compose.yml` `OIDC_ISSUER` (die *OpenID Configuration Issuer*-URL, endet auf `/application/o/<slug>/`), `OIDC_CLIENT_ID` und `OIDC_CLIENT_SECRET` setzen.
 
-Neue SSO-User brauchen einen Einladungslink, außer `OIDC_AUTO_REGISTER=true`. Bestehende lokale Accounts werden beim ersten SSO-Login über die E-Mail verknüpft, aber nur, wenn der Provider die Adresse als verifiziert meldet (`email_verified` ist nicht `false`). Bei Authentik ist das je nach Version und Scope-Mapping nicht immer der Fall. Dann einfach über einen Einladungslink per SSO beitreten.
+Neue SSO-User brauchen einen Einladungslink, außer `OIDC_AUTO_REGISTER=true`. Bestehende lokale Accounts werden beim ersten SSO-Login über die E-Mail verknüpft, aber nur, wenn der Provider die Adresse als verifiziert meldet (`email_verified` ist nicht `false`). Bei Authentik ist das je nach Version und Scope-Mapping nicht immer der Fall. Dann einfach über einen Einladungslink per SSO beitreten. Stimmt die E-Mail in Unser Jahr nicht mit der beim Provider überein, lässt sie sich vorher unter **Konto → E-Mail-Adresse** anpassen (mit Passwort-Bestätigung; ist SMTP eingerichtet, bekommt die alte Adresse einen Hinweis).
 
 ## Konfiguration
 

@@ -155,6 +155,21 @@
 		<button class="btn primary" type="submit">Speichern</button>
 	</form>
 
+	<form method="POST" action="?/email" use:enhance class="card stack">
+		<h2>E-Mail-Adresse</h2>
+		<p class="muted">
+			{#if user.email}Aktuell: <strong>{user.email}</strong>{:else}Noch keine E-Mail-Adresse hinterlegt.{/if}
+		</p>
+		{#if form?.mailError}<p class="error" role="alert">{form.mailError}</p>{/if}
+		{#if form?.mailSaved}<p class="success">E-Mail-Adresse geändert.</p>{/if}
+		<label class="field">Neue E-Mail-Adresse<input name="email" type="email" autocomplete="email" maxlength="200" required value={form?.email ?? ''} /></label>
+		{#if user.hasPassword}
+			<label class="field">Passwort zur Bestätigung<input name="password" type="password" autocomplete="current-password" required /></label>
+		{/if}
+		<p class="muted small">Sie dient zum Anmelden, für „Passwort vergessen“ und zum Verknüpfen mit SSO.</p>
+		<button class="btn" type="submit">Speichern</button>
+	</form>
+
 	<form method="POST" action="?/password" use:enhance class="card stack">
 		<h2>{user.hasPassword ? 'Passwort ändern' : 'Passwort festlegen'}</h2>
 		{#if !user.hasPassword}<p class="muted">Du meldest dich per SSO an. Ein Passwort ist optional.</p>{/if}

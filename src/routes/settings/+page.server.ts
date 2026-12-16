@@ -7,13 +7,14 @@ import { config } from '#lib/server/config.ts';
 import {
 	MAX_CHANNELS,
 	SendError,
+	sendMail,
 	describeChannel,
 	parseChannel,
 	sendTo,
 	vapidKeys,
 	type ChannelConfig
 } from '#lib/server/notify.ts';
-import { str } from '#lib/server/forms.ts';
+import { isEmail, str } from '#lib/server/forms.ts';
 import { ACCENTS } from '#lib/months.ts';
 import { recordAttempt, tooManyAttempts } from '#lib/server/ratelimit.ts';
 import { MAX_TOKENS, createToken, deleteToken, listTokens } from '#lib/server/api-tokens.ts';
@@ -283,6 +284,37 @@ export const actions: Actions = {
 		// wer das alte Passwort kannte, fliegt raus – nur dieses Gerät bleibt angemeldet
 		endOtherSessions(cookies, u.id);
 		return { pwSaved: true };
+	},
+	email: async ({ request, locals }) => {
+		const fd = await request.formData();
+		const email = str(fd, 'email', 200).toLowerCase();
+		const u = db.select().from(schema.users).where(eq(schema.users.id, locals.user!.id)).get()!;
+		const key = `emailchange:${u.id}`;
+		if (tooManyAttempts(key, 8)) return fail(429, { mailError: 'Zu viele Versuche. Bitte später erneut probieren.', email });
+		if (!isEmail(email)) return fail(400, { mailError: 'Bitte eine gültige E-Mail-Adresse angeben.', email });
+		if (email === u.email) return fail(400, { mailError: 'Das ist schon deine E-Mail-Adresse.', email });
+		// wer nur eine fremde Sitzung hat, soll die Adresse (und damit „Passwort vergessen“) nicht übernehmen können
+		if (u.passwordHash && !(await verifyPassword(str(fd, 'password', 200), u.passwordHash))) {
+			recordAttempt(key);
+			return fail(400, { mailError: 'Das Passwort stimmt nicht.', email });
+		}
+		recordAttempt(key);
+		const taken = db.select({ id: schema.users.id }).from(schema.users).where(eq(schema.users.email, email)).get();
+		if (taken) return fail(400, { mailError: 'Diese E-Mail-Adresse kann nicht verwendet werden.', email });
+		try {
+			db.update(schema.users).set({ email }).where(eq(schema.users.id, u.id)).run();
+		} catch {
+			// gleichzeitig vergeben (UNIQUE)
+			return fail(400, { mailError: 'Diese E-Mail-Adresse kann nicht verwendet werden.', email });
+		}
+		if (u.email && config.smtp.host) {
+			sendMail(
+				u.email,
+				'Unser Jahr: E-Mail-Adresse geändert',
+				`Hallo ${u.name},\n\ndie E-Mail-Adresse deines Accounts bei Unser Jahr wurde gerade auf ${email} geändert.\n\nWarst du das nicht, melde dich bitte bei der Person, die Unser Jahr betreibt.`
+			).catch((e) => console.error('Hinweis-Mail fehlgeschlagen', e));
+		}
+		return { mailSaved: true };
 	},
 	passkeyDelete: async ({ request, locals }) => {
 		const ok = deletePasskey(locals.user!.id, str(await request.formData(), 'id', 1400));

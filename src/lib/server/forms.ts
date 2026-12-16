@@ -20,4 +20,7 @@ export function safeNext(next: string | null | undefined, fallback = '/') {
 	}
 }
 
-export const isEmail = (s: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s);
+// bewusst schlicht, aber ohne Zeichen, die in Mail-Headern oder HTML Ärger machen
+const MAILPART = '[^\\s@<>()[\\]\\\\,;:"\\x00-\\x1f\\x7f]+';
+const EMAIL_RE = new RegExp(`^${MAILPART}@${MAILPART}\\.${MAILPART}$`);
+export const isEmail = (s: string) => s.length <= 254 && EMAIL_RE.test(s);
