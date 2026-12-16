@@ -378,7 +378,7 @@
 		cursor: pointer;
 	}
 	.c-del:hover {
-		background: rgba(38, 34, 29, 0.06);
+		background: color-mix(in srgb, var(--ink) 8%, transparent);
 	}
 	.comment-form {
 		display: flex;

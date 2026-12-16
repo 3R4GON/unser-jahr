@@ -10,6 +10,8 @@ export const users = sqliteTable('users', {
 	oidcSub: text('oidc_sub').unique(),
 	isInstanceAdmin: integer('is_instance_admin', { mode: 'boolean' }).notNull().default(false),
 	accent: text('accent').notNull().default('#B4532A'),
+	/** Darstellung: system (folgt dem Gerät), light, dark */
+	theme: text('theme').notNull().default('system'),
 	/** Benachrichtigungen: Erinnerung vor Monatsende, Upload der anderen, „Vor einem Jahr“, Jahresrückblick fertig */
 	notifyReminder: integer('notify_reminder', { mode: 'boolean' }).notNull().default(true),
 	notifyUploads: integer('notify_uploads', { mode: 'boolean' }).notNull().default(true),
@@ -336,4 +338,19 @@ export const photoImmich = sqliteTable('photo_immich', {
 		.references(() => users.id, { onDelete: 'cascade' }),
 	assetId: text('asset_id').notNull(),
 	inAlbum: text('in_album')
+});
+
+/** Passkeys (WebAuthn) – öffentlicher Schlüssel je Gerät, nie ein Geheimnis */
+export const passkeys = sqliteTable('passkeys', {
+	/** Credential-ID (base64url) */
+	id: text('id').primaryKey(),
+	userId: text('user_id')
+		.notNull()
+		.references(() => users.id, { onDelete: 'cascade' }),
+	publicKey: text('public_key').notNull(),
+	counter: integer('counter').notNull().default(0),
+	transports: text('transports'),
+	name: text('name').notNull(),
+	createdAt: ts('created_at').notNull(),
+	lastUsedAt: ts('last_used_at')
 });

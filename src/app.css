@@ -13,14 +13,74 @@
 	--line-strong: #d6cec0;
 	--placeholder: #ebe5da;
 	--accent: #b4532a;
-	/* dunklere Variante für Text auf hellem Grund (Kontrast ≥ 4.5:1 bei allen Akzentfarben) */
-	--accent-text: color-mix(in srgb, var(--accent) 72%, #000);
 	--on-accent: #fffdf9;
 	--danger: #a33a2a;
+	--success: #23493c;
+	--success-bg: #e6efe8;
+	--error-ink: #7d2a1c;
+	--error-bg: #fbe9e4;
+	--map-bg: #e8e2d6;
+	--shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+	--tile-filter: none;
 	--radius: 12px;
 	--hand: 'Caveat', cursive;
 	--sans: 'DM Sans', system-ui, sans-serif;
 	color-scheme: light;
+}
+
+/* Akzent-Ableitungen dort, wo --accent gesetzt wird (.app), sonst rechnet der Browser mit dem Standard-Akzent.
+   Dunklere Variante für Text auf hellem Grund (Kontrast ≥ 4.5:1 bei allen Akzentfarben). */
+.app {
+	--accent-text: var(--accent-text-light, color-mix(in srgb, var(--accent) 72%, #000));
+}
+
+/* ---------- Dunkler Modus: Gerät (system) oder fest gewählt ---------- */
+@media (prefers-color-scheme: dark) {
+	:root:not([data-theme='light']) {
+		--bg: #1c1916;
+		--paper: #26221e;
+		--ink: #ede6db;
+		--muted: #b3a899;
+		--line: #3a342d;
+		--line-strong: #4a433a;
+		--placeholder: #322c26;
+		--danger: #ff8f7a;
+		--success: #8fd3b5;
+		--success-bg: #1f3a30;
+		--error-ink: #ffb4a6;
+		--error-bg: #4a221b;
+		--map-bg: #2a2622;
+		--shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+		--tile-filter: brightness(0.72) contrast(1.15) saturate(0.85);
+		color-scheme: dark;
+	}
+	:root:not([data-theme='light']) .app {
+		--accent-text: color-mix(in srgb, var(--accent) 60%, #fff);
+	}
+}
+:root[data-theme='dark'] {
+	--bg: #1c1916;
+	--paper: #26221e;
+	--ink: #ede6db;
+	--muted: #b3a899;
+	--line: #3a342d;
+	--line-strong: #4a433a;
+	--placeholder: #322c26;
+	--danger: #ff8f7a;
+	--success: #8fd3b5;
+	--success-bg: #1f3a30;
+	--error-ink: #ffb4a6;
+	--error-bg: #4a221b;
+	--map-bg: #2a2622;
+	--shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+	--tile-filter: brightness(0.72) contrast(1.15) saturate(0.85);
+	color-scheme: dark;
+}
+:root[data-theme='dark'] .app {
+	--accent-text: color-mix(in srgb, var(--accent) 60%, #fff);
+}
+.leaflet-tile-pane {
+	filter: var(--tile-filter);
 }
 
 * {
@@ -152,15 +212,15 @@ select {
 }
 
 .error {
-	background: #fbe9e4;
-	color: #7d2a1c;
+	background: var(--error-bg);
+	color: var(--error-ink);
 	border-radius: 10px;
 	padding: 10px 14px;
 	font-size: 14px;
 }
 .success {
-	background: #e6efe8;
-	color: #23493c;
+	background: var(--success-bg);
+	color: var(--success);
 	border-radius: 10px;
 	padding: 10px 14px;
 	font-size: 14px;
@@ -207,4 +267,11 @@ select {
 /* hidden-Attribut gewinnt immer – sonst blenden Klassen mit display:flex/grid es wieder ein */
 [hidden] {
 	display: none !important;
+}
+
+/* Leaflet-Popups im Farbschema */
+.leaflet-popup-content-wrapper,
+.leaflet-popup-tip {
+	background: var(--paper);
+	color: var(--ink);
 }

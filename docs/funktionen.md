@@ -122,6 +122,8 @@ Unter **Gruppe → Einstellungen**:
 
 ## Passwort vergessen & Account löschen
 
+- **Passkeys:** Unter **Konto → Passkeys** einen Passkey hinzufügen (Fingerabdruck, Gesicht, Geräte-PIN oder Passwort-Manager); danach auf der Anmeldeseite **Mit Passkey anmelden** – ohne E-Mail und Passwort. Gespeichert wird nur ein öffentlicher Schlüssel. Voraussetzung: `ORIGIN` mit Domainnamen und https (z. B. `https://unserjahr.home.lan`, keine IP-Adresse); mit `ALLOW_LOCAL_LOGIN=false` sind Passkeys aus.
+- **Darstellung:** Unter **Konto → Profil** „Wie das Gerät“, „Hell“ oder „Dunkel“. Der dunkle Modus gilt für alle Seiten, Karte und Login; Kontraste sind mit jeder Akzentfarbe geprüft.
 - **Version:** steht unter **Konto → Über Unser Jahr** (mit Build und Link „Was ist neu?“). In Home Assistant zeigt das Gerät „Unser Jahr …“ die App-Version; laufen App und Integration auseinander, erscheint ein Hinweis unter **Einstellungen → System → Reparaturen**.
 - **Passwort ändern / andere Geräte:** Nach einem Passwortwechsel sind alle anderen Geräte abgemeldet. Unter **Konto → Andere Geräte** geht das auch ohne Passwortwechsel (z. B. bei verlorenem Handy). Home-Assistant-Tokens bleiben davon unberührt.
 - **Mit `SMTP_HOST`:** „Passwort vergessen?“ auf der Login-Seite schickt einen Link, der 1 Stunde und nur einmal gilt. Die Antwort ist für bekannte und unbekannte Adressen gleich.

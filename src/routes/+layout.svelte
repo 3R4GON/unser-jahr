@@ -10,6 +10,10 @@
 
 	let { data, children } = $props();
 	const accent = $derived(accentOf(data.user?.accent));
+	// Darstellung nach dem Speichern sofort übernehmen (beim Laden setzt sie schon der Server)
+	$effect(() => {
+		document.documentElement.dataset.theme = data.user?.theme ?? 'system';
+	});
 	onMount(() => {
 		initInstall();
 		// Android hat die App während der Fotoauswahl beendet und auf der Startseite neu gestartet:
@@ -51,7 +55,7 @@
 	class="app"
 	style:--accent={accent.value}
 	style:--on-accent={accent.on ?? null}
-	style:--accent-text={accent.text ?? null}
+	style:--accent-text-light={accent.text ?? null}
 >
 	{#if chrome}
 		<aside class="sidebar">

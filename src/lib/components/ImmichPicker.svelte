@@ -270,7 +270,7 @@
 		aspect-ratio: 1;
 		object-fit: cover;
 		border-radius: 6px;
-		background: #ddd;
+		background: var(--placeholder);
 	}
 	.date {
 		font-size: 12px;

@@ -3,12 +3,32 @@
 	import { enhance } from '$app/forms';
 	import { refreshAll } from '$app/navigation';
 	import Icon from '#lib/Icon.svelte';
+	import { addPasskey, passkeySupported } from '#lib/passkey-client.ts';
 	import { invalidateAll } from '$app/navigation';
 	import { ACCENTS } from '#lib/months.ts';
 	import { install, isIos, promptInstall } from '#lib/install.svelte.ts';
 	let { data, form } = $props();
 	const user = $derived(data.user!);
 	const f = $derived(form as Record<string, any> | null);
+	// Passkeys
+	let pkSupported = $state(false);
+	let pkBusy = $state(false);
+	let pkName = $state('');
+	let pkMessage = $state('');
+	let pkOk = $state(false);
+	onMount(() => {
+		pkSupported = passkeySupported();
+		pkName = /android/i.test(navigator.userAgent) ? 'Android-Handy' : /iphone|ipad/i.test(navigator.userAgent) ? 'iPhone' : 'Dieser Computer';
+	});
+	async function newPasskey() {
+		pkBusy = true;
+		pkMessage = '';
+		const err = await addPasskey(pkName);
+		pkBusy = false;
+		pkOk = err === null;
+		pkMessage = err === null ? 'Passkey eingerichtet.' : err;
+		if (err === null) await invalidateAll();
+	}
 	// Fortschritt des Album-Abgleichs: Seite alle 3 s aktualisieren, solange er läuft
 	$effect(() => {
 		const busy = data.immich?.albums?.some((a) => a.running);
@@ -121,6 +141,17 @@
 				{/each}
 			</div>
 		</fieldset>
+		<fieldset class="accents">
+			<legend class="field">Darstellung</legend>
+			<div class="swatches">
+				{#each [{ v: 'system', l: 'Wie das Gerät' }, { v: 'light', l: 'Hell' }, { v: 'dark', l: 'Dunkel' }] as t (t.v)}
+					<label class="swatch">
+						<input type="radio" name="theme" value={t.v} checked={user.theme === t.v} />
+						{t.l}
+					</label>
+				{/each}
+			</div>
+		</fieldset>
 		<button class="btn primary" type="submit">Speichern</button>
 	</form>
 
@@ -136,6 +167,45 @@
 		<p class="muted small">Danach bist du auf allen anderen Geräten abgemeldet.</p>
 		<button class="btn" type="submit">Speichern</button>
 	</form>
+
+	{#if data.passkeys}
+		<section class="card stack" aria-labelledby="passkey-h">
+			<h2 id="passkey-h">Passkeys</h2>
+			<p class="muted">
+				Mit Fingerabdruck, Gesicht oder Geräte-PIN anmelden statt mit Passwort. Der Passkey bleibt auf deinem Gerät (bzw. in deinem Passwort-Manager); Unser
+				Jahr speichert nur einen öffentlichen Schlüssel.
+			</p>
+			{#if f?.passkeyError}<p class="error" role="alert">{f.passkeyError}</p>{/if}
+			{#if pkMessage}<p class={pkOk ? 'success' : 'error'} role={pkOk ? 'status' : 'alert'}>{pkMessage}</p>{/if}
+			{#if data.passkeys.length}
+				<ul class="passkeys">
+					{#each data.passkeys as p (p.id)}
+						<li>
+							<span class="grow"
+								><strong>{p.name}</strong><br /><span class="muted small"
+									>eingerichtet {new Date(p.createdAt).toLocaleDateString('de-DE')}{p.lastUsedAt
+										? ` · zuletzt benutzt ${new Date(p.lastUsedAt).toLocaleDateString('de-DE')}`
+										: ''}</span
+								></span
+							>
+							<form method="POST" action="?/passkeyDelete" use:enhance>
+								<input type="hidden" name="id" value={p.id} />
+								<button class="btn danger" type="submit" aria-label={`Passkey ${p.name} entfernen`}>Entfernen</button>
+							</form>
+						</li>
+					{/each}
+				</ul>
+			{/if}
+			{#if pkSupported}
+				<div class="row">
+					<label class="field grow">Name des Geräts<input bind:value={pkName} maxlength="60" placeholder="z. B. Pixel 9" /></label>
+					<button class="btn primary" type="button" onclick={newPasskey} disabled={pkBusy}>{pkBusy ? 'Warte auf Gerät …' : 'Passkey hinzufügen'}</button>
+				</div>
+			{:else}
+				<p class="muted small">Dieser Browser unterstützt keine Passkeys.</p>
+			{/if}
+		</section>
+	{/if}
 
 	<form method="POST" action="?/logoutOthers" use:enhance class="card stack">
 		<h2>Andere Geräte</h2>
@@ -546,10 +616,10 @@
 		color: var(--accent-text);
 	}
 	.ok {
-		color: #23493c;
+		color: var(--success);
 	}
 	.bad {
-		color: #7d2a1c;
+		color: var(--error-ink);
 	}
 	.delete-details summary {
 		display: inline-flex;
@@ -670,5 +740,18 @@
 	}
 	.albums p {
 		margin: 0;
+	}
+	.passkeys {
+		display: flex;
+		flex-direction: column;
+		gap: 10px;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+	.passkeys li {
+		display: flex;
+		align-items: center;
+		gap: 12px;
 	}
 </style>

@@ -19,6 +19,7 @@ import { recordAttempt, tooManyAttempts } from '#lib/server/ratelimit.ts';
 import { MAX_TOKENS, createToken, deleteToken, listTokens } from '#lib/server/api-tokens.ts';
 import { ImmichError, hasKey, immichBase, looksLikeKey, removeKey, saveKey, verifyKey } from '#lib/server/immich.ts';
 import { APP } from '#lib/server/version.ts';
+import { deletePasskey, passkeysEnabled, passkeysOf } from '#lib/server/passkeys.ts';
 import { requireGroup } from '#lib/server/access.ts';
 import { ALBUM_NAME, albumStatus, disableAlbum, enableAlbum, queueAlbumSync } from '#lib/server/immich-album.ts';
 import type { Actions, PageServerLoad } from './$types';
@@ -60,6 +61,7 @@ export const load: PageServerLoad = ({ locals, url }) => {
 		// Version nur für Angemeldete (nicht im öffentlichen JS-Bundle)
 		about: APP,
 		albumName: ALBUM_NAME,
+		passkeys: passkeysEnabled() ? passkeysOf(locals.user!.id).map((p) => ({ ...p, createdAt: p.createdAt.toISOString(), lastUsedAt: p.lastUsedAt?.toISOString() ?? null })) : null,
 		// Export: alle Gruppen mit Jahren, in denen es Einträge gibt
 		exports: db
 			.selectDistinct({ groupId: schema.groups.id, group: schema.groups.name, year: schema.entries.year })
@@ -257,8 +259,9 @@ export const actions: Actions = {
 		const accent = str(fd, 'accent', 10);
 		if (!name) return fail(400, { profileError: 'Bitte einen Namen angeben.' });
 		const valid = ACCENTS.some((a) => a.value === accent);
+		const theme = str(fd, 'theme', 10);
 		db.update(schema.users)
-			.set({ name, ...(valid ? { accent } : {}) })
+			.set({ name, ...(valid ? { accent } : {}), ...(['system', 'light', 'dark'].includes(theme) ? { theme } : {}) })
 			.where(eq(schema.users.id, locals.user!.id))
 			.run();
 		return { profileSaved: true };
@@ -280,6 +283,10 @@ export const actions: Actions = {
 		// wer das alte Passwort kannte, fliegt raus – nur dieses Gerät bleibt angemeldet
 		endOtherSessions(cookies, u.id);
 		return { pwSaved: true };
+	},
+	passkeyDelete: async ({ request, locals }) => {
+		const ok = deletePasskey(locals.user!.id, str(await request.formData(), 'id', 1400));
+		return ok ? { passkeyDeleted: true } : fail(404, { passkeyError: 'Diesen Passkey gibt es nicht.' });
 	},
 	logoutOthers: async ({ locals, cookies }) => {
 		return { othersEnded: endOtherSessions(cookies, locals.user!.id) };

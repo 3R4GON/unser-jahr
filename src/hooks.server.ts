@@ -54,7 +54,17 @@ export const handle: Handle = async ({ event, resolve }) => {
 		redirect(303, `/login?next=${encodeURIComponent(p + event.url.search)}`);
 	}
 
-	const response = await resolve(event);
+	// Darstellung schon im HTML setzen – kein kurzes Aufblitzen im falschen Modus
+	const theme = event.locals.user?.theme ?? 'system';
+	const response = await resolve(event, {
+		transformPageChunk: ({ html }) => {
+			html = html.replace('<html lang="de">', `<html lang="de" data-theme="${theme}">`);
+			// fest gewählter Modus: Browserleiste passend färben, unabhängig vom Gerät
+			if (theme === 'dark') html = html.replace('content="#F3EEE5" media="(prefers-color-scheme: light)"', 'content="#1C1916"');
+			if (theme === 'light') html = html.replace('content="#1C1916" media="(prefers-color-scheme: dark)"', 'content="#F3EEE5"');
+			return html;
+		}
+	});
 	response.headers.set('X-Content-Type-Options', 'nosniff');
 	response.headers.set('Referrer-Policy', 'same-origin');
 	response.headers.set('X-Frame-Options', 'DENY');

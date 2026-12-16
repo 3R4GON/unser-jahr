@@ -21,6 +21,7 @@ export type SessionUser = {
 	email: string | null;
 	isInstanceAdmin: boolean;
 	accent: string;
+	theme: 'system' | 'light' | 'dark';
 	hasPassword: boolean;
 };
 
@@ -109,6 +110,7 @@ export function readSession(cookies: Cookies, secure: boolean): SessionUser | nu
 		email: u.email,
 		isInstanceAdmin: u.isInstanceAdmin,
 		accent: u.accent,
+		theme: u.theme === 'light' || u.theme === 'dark' ? u.theme : 'system',
 		hasPassword: Boolean(u.passwordHash)
 	};
 }

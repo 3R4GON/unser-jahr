@@ -25,7 +25,8 @@ export async function freePort() {
 export async function startServer(env = {}) {
 	const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'unser-jahr-test-'));
 	const port = await freePort();
-	const base = `http://127.0.0.1:${port}`;
+	// UJ_TEST_HOST=localhost für Passkeys (WebAuthn erlaubt keine IP-Adressen)
+	const base = `http://${env.UJ_TEST_HOST ?? '127.0.0.1'}:${port}`;
 	const proc = spawn(process.execPath, [path.join(root, 'build')], {
 		env: {
 			...process.env,

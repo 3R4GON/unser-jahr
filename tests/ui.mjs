@@ -745,6 +745,42 @@ try {
 		}
 	});
 
+	await t.test('Dunkler Modus: fest gewählt und „wie das Gerät“ – Kontraste auf allen Hauptseiten', async () => {
+		const pages = [`/g/${gid}/${Y}`, `/g/${gid}/${prev.y}/${prev.m}`, `/g/${gid}/${prev.y}/karte`, `/g/${gid}/${prev.y}/lieblingsbild`, '/settings', `/g/${gid}/settings`];
+		// 1. „Wie das Gerät“ + Gerät dunkel
+		let p = await ctx(admin, { width: 390, height: 844 }, { colorScheme: 'dark' });
+		for (const page of pages) {
+			await go(p, page);
+			eq(await p.evaluate(() => document.documentElement.dataset.theme), 'system');
+			await axe(p, `Gerät dunkel ${page}`);
+		}
+		eq(await p.evaluate(() => getComputedStyle(document.body).backgroundColor), 'rgb(28, 25, 22)', 'Hintergrund nicht dunkel');
+		// Login ohne Konto folgt ebenfalls dem Gerät
+		const anon = await ctx(null, { width: 390, height: 844 }, { colorScheme: 'dark' });
+		await go(anon, '/login');
+		await axe(anon, 'Login dunkel');
+		await anon.context().close();
+		await p.context().close();
+		// 2. In den Einstellungen „Dunkel“ wählen → sofort dunkel, auch auf hellem Gerät, auch mit Rosa
+		p = await ctx(admin, { width: 1280, height: 900 }, { colorScheme: 'light' });
+		await go(p, '/settings');
+		await p.getByRole('radio', { name: 'Dunkel' }).check();
+		await p.getByRole('radio', { name: 'Rosa' }).check();
+		await p.locator('form[action="?/profile"] button[type="submit"]').click();
+		await p.waitForFunction(() => document.documentElement.dataset.theme === 'dark');
+		eq(srv.one('select theme from users where email=?', 'chris@example.com').theme, 'dark');
+		for (const page of pages) {
+			await go(p, page);
+			eq(await p.evaluate(() => document.documentElement.dataset.theme), 'dark', 'vom Server gesetzt');
+			await axe(p, `Dunkel+Rosa ${page}`);
+		}
+		const meta = await p.evaluate(() => [...document.querySelectorAll('meta[name="theme-color"]')].map((m) => m.getAttribute('content') + '|' + (m.getAttribute('media') ?? '')));
+		assert(meta[0] === '#1C1916|', `Browserleiste: ${meta}`);
+		assert(p.consoleErrors.length === 0, p.consoleErrors.join('\n'));
+		await p.context().close();
+		srv.exec("update users set theme='system', accent='#B4532A' where email=?", 'chris@example.com');
+	});
+
 	await t.test('Akzent Rosa (#DC9F96): Kontraste stimmen (dunkle Schrift auf Knöpfen)', async () => {
 		srv.exec("update users set accent='#DC9F96' where email=?", 'chris@example.com');
 		try {

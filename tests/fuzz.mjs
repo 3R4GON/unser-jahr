@@ -148,8 +148,8 @@ try {
 		'/invite/{x}': ['register', ['name', 'email', 'password']],
 		'/groups': ['create', ['name']],
 		'/settings': [
-			['notifyPrefs', 'createToken', 'deleteToken', 'addChannel', 'toggleChannel', 'deleteChannel', 'testChannel', 'profile', 'password', 'immichSave', 'albumEnable', 'albumSync', 'albumDisable', 'logoutOthers'],
-			['name', 'id', 'type', 'url', 'topic', 'token', 'secret', 'accent', 'current', 'password', 'repeat', 'channelId', 'reminder', 'uploads', 'key', 'groupId']
+			['notifyPrefs', 'createToken', 'deleteToken', 'addChannel', 'toggleChannel', 'deleteChannel', 'testChannel', 'profile', 'password', 'immichSave', 'albumEnable', 'albumSync', 'albumDisable', 'logoutOthers', 'passkeyDelete'],
+			['name', 'id', 'type', 'url', 'topic', 'token', 'secret', 'accent', 'current', 'password', 'repeat', 'channelId', 'reminder', 'uploads', 'key', 'groupId', 'theme']
 		],
 		'/g/{gid}/settings': [
 			['rename', 'setPrompts', 'invite', 'setRole', 'restore', 'purge', 'resetLink', 'revoke'],

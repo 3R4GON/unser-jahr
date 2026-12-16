@@ -123,8 +123,8 @@
 		min-height: 320px;
 		border-radius: 16px;
 		overflow: hidden;
-		background: #e8e2d6;
-		box-shadow: var(--shadow, 0 1px 3px rgba(0, 0, 0, 0.1));
+		background: var(--map-bg);
+		box-shadow: var(--shadow);
 		z-index: 0;
 	}
 	.list h2 {
@@ -173,7 +173,7 @@
 		width: 14px;
 		height: 14px;
 		border-radius: 50%;
-		border: 2px solid #fffdf9;
+		border: 2px solid var(--paper);
 		box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.2);
 	}
 	@media (max-width: 480px) {

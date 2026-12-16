@@ -5,12 +5,14 @@ import { createSession, verifyPassword } from '#lib/server/auth.ts';
 import { safeNext, str } from '#lib/server/forms.ts';
 import { config } from '#lib/server/config.ts';
 import { recordAttempt, resetAttempts, tooManyAttempts } from '#lib/server/ratelimit.ts';
+import { passkeysEnabled } from '#lib/server/passkeys.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = ({ locals, url }) => {
 	if (locals.user) redirect(303, safeNext(url.searchParams.get('next')));
 	return {
 		localLogin: config.allowLocalLogin,
+		passkeys: passkeysEnabled(),
 		oidcEnabled: config.oidcEnabled,
 		oidcLabel: config.oidc.buttonLabel,
 		next: url.searchParams.get('next') ?? '',

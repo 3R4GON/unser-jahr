@@ -71,6 +71,20 @@
       "when": 1797342741353,
       "tag": "0009_rosa_neu",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1797421760078,
+      "tag": "0010_theme",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1797421869977,
+      "tag": "0011_passkeys",
+      "breakpoints": true
     }
   ]
 }

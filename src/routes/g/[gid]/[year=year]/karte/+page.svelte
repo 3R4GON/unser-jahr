@@ -121,7 +121,7 @@
 		width: 14px;
 		height: 14px;
 		border-radius: 50%;
-		border: 2px solid #fffdf9;
+		border: 2px solid var(--paper);
 		box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.2);
 	}
 	.empty {
